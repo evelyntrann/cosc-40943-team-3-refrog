@@ -4,7 +4,7 @@
 **Team:** Team 03  
 **Area:** `UC-ADM`  
 
-> **Realizes:** `UC-ADM-view-dashboard`, `UC-ADM-manage-shifts`, `UC-ADM-notify-volunteers`, `UC-ADM-review-volunteer`, `UC-ADM-review-volunteer-request`<br>
+> **Realizes:** `UC-ADM-view-dashboard`, `UC-ADM-manage-shifts`, `UC-ADM-notify-volunteers`, `UC-ADM-review-volunteer`, `UC-ADM-review-volunteer-request`, `UC-ADM-remove-volunteer-access`<br>
 > **Depends on:** `BR-location-staffing`, `BR-event-schedule`, `BR-volunteer-assignment`; `FR-AUTH-enforce-permissions`, `FR-VAL-server-validation`, `FR-VAL-field-feedback`, `FR-SAVE-confirmed-success`, `FR-NOTIFY-preserve-business-state`; `SEC-role-based-access`, `SEC-audit-log`, `ROB-duplicate-submission`, plus the applicable requirements in the [specification](../requirements/software-requirements-specification.md).  
 > **See:** [Use cases](../requirements/use-cases.md), [Software Requirements Specification](../requirements/software-requirements-specification.md), [Business Rules](../requirements/business-rules.md), [Architecture of record](architectural-design.md).  
 > **Designed against:** `1bf931e`, which includes `UC-AUTH-sign-in` (#109) (`UC-ADM-manage-shifts` revision, issue #108). The other ADM sections were drafted before code existed and keep their earlier text apart from the `/api/v1` routes.
@@ -18,6 +18,13 @@
 The Administration (`ADM`) area lets authorized ReFrog organizers view a consolidated dashboard of volunteer coverage, donations and shopping across locations; configure shifts for the event; deliberately send volunteers a message about open shifts, and review new volunteers’ pending shift claims. It lives inside the Application container defined by [architecture section 5.1](architectural-design.md#51-containers) and implements the Administration component in [section 5.2](architectural-design.md#52-use-case-areas-and-components). It relies on cross-cutting Authentication for administrator identity and authorization, reads Volunteer Scheduling assignments and Donation and Shopping event records, reads the current event, its locations, and their operating hours through INF's `EventConfigService` ([INF.md](INF.md)), and calls the shared Notifications component for administrator-triggered delivery. **ADM owns shift definitions, each location's default volunteer count for an event, and review decisions. INF owns events, locations, and operating hours; VOL owns the `shift_assignment` records and controls all assignment status changes; Authentication owns accounts and roles. ADM never writes INF or VOL tables, and it does not own volunteer sign-ups, donation/shopping entry, authentication, or the email provider.** Edits to an existing assigned shift require an explicit safeguard: impacted volunteers must be shown before changes are confirmed; the client has not yet decided the notification policy for those edits.
 
 ## Components & classes
+
+| Removal component | Status | Responsibility |
+|---|---|---|
+| Administrator removal view and endpoints | New, ADM | Load an opaque target and its current state, confirm an available choice, and reconcile by original attempt ID. Reuse live admin authorization and antiforgery. |
+| Removal coordinator | New, ADM | Orchestrate the operation through AUTH, VOL, INF and the existing ADM audit store in `SqlUnitOfWork`. |
+| AUTH account/access and approval services | Extended contracts | Read and lock target identity and eligibility, own access generation and restriction, and revoke outstanding approvals. |
+| VOL request and assignment services | Extended contracts | Enforce request generation and release held assignment capacity through the existing shift-lock contract. |
 
 `UC-ADM-review-volunteer-request` adds a separate administrator view over VOL's access-request records. ADM authorizes and coordinates decisions through VOL and AUTH services and stages the audit entry. VOL remains the owner of request and assignment persistence, and AUTH remains the owner of role and restriction state.
 
@@ -530,7 +537,43 @@ sequenceDiagram
 
 The endpoint performs antiforgery validation after live administrator authorization. ADM resolves the request's immutable target ID through VOL before acquiring the account lock and revalidates its identity, event, and status under the request lock before writing. Detail reuses the live admin gate and exposes only the account identification and state needed by steps 3–4. ADM stores no copy of the request. See VOL's [request lifecycle and ownership](VOL.md#uc-vol-request-access-requesting-volunteer-access).
 
+### UC-ADM-remove-volunteer-access: Remove volunteer access
+
+**Designed against:** `62a0cad` (#153). **Depends on:** `BR-volunteer-role-approval`, `BR-volunteer-role-lifecycle`, `BR-volunteer-request-resubmission`, `BR-shopper-verification`, `FR-AUTH-volunteer-lifecycle`, `FR-AUTH-shopping-eligibility`, `FR-SAVE-confirmed-success`, `FR-SAVE-unknown-outcome`, `SEC-audit-log`, `OI-6`, and `OI-22`.
+
+```mermaid
+sequenceDiagram
+    actor A as Administrator
+    participant ADM as Removal view and coordinator
+    participant INF as EventConfigService
+    participant AUTH as AUTH access and approvals
+    participant VOL as VOL requests and assignments
+    participant AUD as Admin audit
+    A->>ADM: Select an account or approval (1)
+    ADM->>AUTH: Authorize actor and read selected target (2)
+    ADM-->>A: Show current access and available choices (2)
+    A->>ADM: Confirm a choice and submit one attempt (3)
+    ADM->>AUTH: Recheck live administrator access (4)
+    Note over ADM,AUD: Shared transaction after antiforgery and input validation (4)
+    ADM->>INF: Lock current event selector (4)
+    ADM->>AUTH: Lock identity, access and applicable approval keys (4)
+    ADM->>VOL: Guard request generation and release applicable held slots (4)
+    ADM->>AUD: Stage one change audit using stable IDs (4)
+    ADM->>ADM: Save outcome and commit (4)
+    ADM-->>A: Confirm saved result and indicate restriction (5)
+```
+
 ## API contract
+
+Removal uses the shared ADM envelope. The target kind is `ACCOUNT` or `EMAIL_APPROVAL`. The choices are `REMOVE_ROLE`, `REMOVE_ROLE_AND_RESTRICT`, and `REVOKE_APPROVAL`. Use opaque IDs. The client generates one UUID `attemptId` per confirmed operation and keeps it through recovery.
+
+| Removal endpoint | Caller and input | Success | Refusal and failure |
+|---|---|---|---|
+| `GET /api/v1/admin/volunteer-access-removals/context` | Live administrator. Query: `targetKind`, `targetId` | `200` with `eventId`, `targetKind`, `targetId`, minimal target label, current access or approval disposition, `restricted` where applicable, `allowedChoices` and opaque server-issued `confirmation` | Shared auth and field validation errors, `404 NOT_FOUND` (2b), `409 NO_CURRENT_EVENT` for current-event operations, `409 REMOVAL_CONTEXT_STALE` when a claimed or otherwise changed approval requires a different selection, or `503 UNAVAILABLE`. |
+| `POST /api/v1/admin/volunteer-access-removals` | Live administrator with antiforgery proof. Body: `confirmation`, `choice`, `attemptId` | `200` with `attemptId`, original `eventId`, `targetKind`, `targetId`, `choice`, `outcome` (`REMOVED` or `ALREADY_REMOVED`) and saved `restricted` (null if no account applies). Same-input replay returns this saved projection. | Shared auth and antiforgery errors, field-level `422 VALIDATION_FAILED`, `404 NOT_FOUND`, `409 REMOVAL_CONTEXT_STALE`, `409 REQUEST_ID_REUSED` for changed input on a recorded attempt, `503 NOT_RECORDED` after proven rollback, `503 UNAVAILABLE` when a prerequisite cannot be read before mutation, or `503 REQUEST_OUTCOME_UNKNOWN` if commit may have occurred. |
+| `GET /api/v1/admin/volunteer-access-removals/attempts/{attemptId}` | Live administrator who initiated the attempt | `200` with the same saved projection as POST, including after rollover | Shared auth and validation errors, `404 NOT_FOUND` for missing or out-of-scope evidence, or `503 UNAVAILABLE`. Recovery requires a saved outcome. |
+
+Obtain target IDs from an authorized AUTH-owned projection consumed by the ADM selection view. It returns only opaque ID, kind, and identification needed for selection. Reuse a suitable projection if available. AUTH and ADM must agree on the source and selectable states before build. A syntactically valid unknown or out-of-scope target is 2b. A retained target that proves the previously selected access was already removed can reach 4a. Absence of a live role, an expired approval, and a claimed approval are distinct from evidence of removal. A claimed approval never becomes an implicit account removal. Confirm the remaining historical target cases with AUTH.
 
 Every route is under `/api/v1/admin` and answers in the shared `ApiResponse<T>` envelope with the error categories and codes fixed by architecture §8.2.3 and [AUTH.md](AUTH.md): `401 AUTHENTICATION_REQUIRED` when signed out, `403 ADMINISTRATOR_REQUIRED` for a signed-in non-administrator (2a), `503 AUTHENTICATION_UNAVAILABLE` when the role cannot be read, `400 ANTIFORGERY_INVALID` when a write (`POST`, `PUT`, `PATCH`, `DELETE`) lacks a valid `RequestVerificationToken` header from `GET /api/v1/auth/antiforgery` (the same rule as sign-out), `422 VALIDATION_FAILED` with field messages, and `503 NOT_RECORDED` when a write is not confirmed. The `UC-ADM-manage-shifts` rows are fixed by this revision; the other rows keep their earlier content.
 
@@ -577,6 +620,24 @@ Every route is under `/api/v1/admin` and answers in the shared `ApiResponse<T>` 
 
 ## Key decisions
 
+**Confirm the exact target state.** Bind the opaque confirmation to the initiating administrator, target kind and ID, original event, allowed choices, and the observed AUTH state. That state covers role/grant identity, access generation and restriction for an account, and approval revision and matched identity for an approval. Re-read applicable approvals and assignments under their locks. The assignment list is outside the confirmation so a newly held slot can enter the same cleanup. An accountless approval offers revocation only. Account removal uses the selected account and revokes outstanding approvals that could restore that account for the original event. Approval revocation identifies a single approval and must never act on an unrelated account or approval. AUTH must resolve matched-approval and role-absent choice rules before build.
+
+Require a fresh confirmation when the target, its material AUTH state, or its event changes. Under the lock, an equivalent concurrent removal may return 4a when saved evidence establishes the same choice against the same lifecycle state and shows no intervening new access. Competing different choices require a fresh preview and explicit confirmation. Keep an existing restriction visible and intact during role-only handling. The use-case author must confirm that POST-2 describes the capabilities of an already-unrestricted account.
+
+**Scope the event under the selector lock.** For current-event writes, preview binds to the INF-selected event. The write matches that event under `GetCurrentEventForUpdateAsync` and applies role and request changes only for the confirmed event. If rollover wins or the current event disappears after confirmation, the old confirmation gets `REMOVAL_CONTEXT_STALE`. If removal wins, its committed result remains readable by attempt ID after rollover. Off-season revocation, cross-event assignment handling, and the legacy-role cutoff still require INF/AUTH/VOL agreement.
+
+**Serialize lifecycle changes.** After reauthorization and antiforgery validation, acquire the indexed INF selector lock, the AUTH identity and account/access locks, AUTH approval keys, the VOL request key, and then VOL shift locks in deterministic shift-ID order. When no account exists, protect the normalized sign-in email lookup before locking the approval key. Re-read the confirmed target and applicable records under those locks. Revoke outstanding approvals applicable to the account and event through AUTH, using the same identity contract as claim. A claim that wins the race changes the target and requires a fresh confirmation when the administrator originally selected a pending approval. A revocation that wins prevents the old approval from being claimed. A request decision that wins can be followed by a confirmed account removal, and a decision that loses cannot approve an invalidated request. VOL owns the assignment transition and capacity release. Stage the change and one audit entry in the same transaction, using stable target IDs, administrator ID, choice and injected time. A no-op adds no change audit. See architecture §8.2.1–§8.2.10.
+
+**Use the existing shared transaction.** ADM opens `SqlUnitOfWork.BeginAsync`. Participating contexts use its `Connection` and `EnlistAsync` before coordinated database work. Each owner stages and saves its changes within that transaction. ADM commits once, after all staged writes including the attempt and audit have saved. Disposal without commit rolls back. A thrown commit acknowledgement by itself does not prove rollback. Distinguish known rollback from unknown outcome at the coordinator boundary. AUTH enlistment and the shared approval operations remain prerequisites. Under extension 4a, return an existing outcome without a second change audit. The attempt receipt establishes replay evidence. Confirm with the use-case author that POST-2 audits each committed change and that 4a requires no separate action audit.
+
+**Authorize existing sessions at the protected operation.** AUTH supplies live account restriction and applicable event access. Check restriction before either shopping eligibility path and whenever a signed-in account invokes protected ADM, VOL, SHP, IDV, or donation operations where applicable. Authorization that completed before removal may allow in-progress work to finish under architecture §8.1. A subsequent check sees the committed restriction. VOL sign-up additionally holds the shared AUTH account/access lock through its assignment write. If a role-only removal commits first, sign-up rechecks and follows `UC-VOL-signup` 5c when otherwise eligible. If restriction commits first, sign-up is refused. If sign-up commits first, an applicable held row is included in cleanup. Confirm the protected-route inventory and assignment scope with the owners.
+
+**Keep history distinct from eligibility.** Compare each VOL request's generation with the current AUTH generation before listing it as actionable or deciding it. An older `PENDING` is historical and its decision controls stay disabled after restriction lift. After role-only removal or lift, use the current generation for a new request, subject to the same-event decline check across all generations (2c). Preserve terminal decisions and the original request ID for read-back. Present a prior `APPROVED` separately from live access when AUTH can establish that its grant ended by removal or expiry. A current-generation approval with missing access and no lifecycle evidence still returns `REQUEST_STATE_UNAVAILABLE`. A missing current-event request after rollover leaves an old POST uncertain. Use the original event and exact request evidence when #151 defines the recovery contract.
+
+**Bind retries to the original confirmation.** Save the removal result with the original actor, attempt ID, event, target and choice, including a completed no-op outcome, so a repeated removal cannot affect a subsequent grant. Check recorded attempts before current-event guards. For the grant design, require a grant confirmation bound to the access generation or email-approval state observed before submission, including an absent-account approval key. Persist an `EXISTING` attempt receipt referencing the observed state without recording a new approval or change audit. A lost receipt or an attempt that first reaches the server after revocation must still pass its original confirmation check. An older confirmation cannot recreate the role or approval. A new explicit confirmation observes current state. The grant and removal owners must agree on the shared contract before either build.
+
+After an ambiguous response, the client looks up the original attempt first. A saved outcome confirms that historical operation. Missing or unavailable evidence leaves it unconfirmed. Preserve the original choice and confirmation for deliberate same-attempt retry. After known rollback the client may retry the same attempt if the context still holds. A stale context leads to a fresh preview and decision. Recovery never generates a new attempt automatically.
+
 **Request review uses VOL's pending-to-terminal transition and AUTH's event-scoped grant.** ADM joins INF, AUTH, VOL and its audit store to one `SqlUnitOfWork`. It takes the selector lock, AUTH account lock and VOL request lock in that order; VOL owns any assignment locks. Approval uses the shared grant and confirmation contracts. Decline changes only the request and audit entry. A decision emits no participant notification. Rejected alternatives: writing VOL or AUTH tables from ADM, and committing the role separately before the decision. Both would break the ownership or atomicity contract.
 
 **The first committed decision wins.** Recheck the locked request before granting access or staging an audit entry. A same-choice retry reads the saved decision and current access without replaying the grant. An opposite choice returns the saved status as a conflict. Confirmed rollback and unknown commit outcomes remain distinct in the UI. On an unknown outcome, re-read detail and confirm only a known saved result. If the result cannot be read, preserve uncertainty. Rejected: overwriting a terminal request or replaying an approval, which could undo a later role removal.
@@ -616,6 +677,14 @@ Every route is under `/api/v1/admin` and answers in the shared `ApiResponse<T>` 
 **13. Creating a shift is idempotent.** Choose: the page sends one `requestId` per form fill, stored uniquely with the shift; a retry with the same input returns the existing shift, and the same ID with different input is refused. Reject: no key, which lets a lost response plus a retry create two shifts. Reason: `ROB-duplicate-submission`, and the same pattern as registration ([AUTH.md](AUTH.md)).
 
 ## Data model
+
+AUTH owns the access generation for a stable account and event. Account removal advances it atomically when there is a removal effect. AUTH exposes durable evidence of a grant ending by explicit removal or the agreed annual cutoff. AUTH owns outstanding approvals and their revocation history. For an accountless approval key, retain enough event and normalized sign-in email history to invalidate a confirmation issued before revocation, including when the earlier confirmation had no saved attempt. Bind confirmation to the approval key's observed revision so the same empty state cannot recur after revocation. ADM owns removal attempt results and stages them alongside the existing audit entry. Retention remains under `OI-6`.
+
+The generation has one initial logical value for a new account/event pair. AUTH reads or initializes it under the account/access lock and advances it exactly once per effective account removal. Replay, an already-satisfied choice, and restriction lift leave it intact. An unreadable generation fails closed. VOL stamps the locked current generation at request creation and compares it again before making any decision. The storage type and concrete initial value do not affect equality or ordering and can be chosen at build time once AUTH and VOL agree on legacy data handling.
+
+Key removal receipts by initiating administrator and attempt ID. Store the original event, target kind and ID, confirmed input identity, choice and exact result projection. Serialize the attempt key through commit or enforce uniqueness and re-read the winning receipt after a conflict. Keep the receipt and required lifecycle evidence available for the supported recovery contract. Duration and disposal remain an `OI-6` decision.
+
+VOL stores the generation with the request. The unique key becomes account/event/generation, and same-event decline checks include historical generations. An older generation changes actionability while leaving the request status intact. VOL converts applicable held `ACTIVE` and `PENDING` assignments to existing `CANCELLED` under shift locks. Preserve terminal assignment rows and apply the VOL historical-hours contract to completed shifts.
 
 Request review adds no ADM table. VOL's existing request state model supplies `PENDING → APPROVED` and `PENDING → DECLINED`. AUTH supplies event-scoped access records. ADM uses its existing audit store, recording actor, timestamp and decision with the request ID as the target. Retries and refused writes add no decision audit row.
 
@@ -744,8 +813,25 @@ Tests below are **specifications**, not code. They correspond to each main path 
 | `UC-ADM-review-volunteer-request` 6b | SQL Server integration | Run competing same and opposite decisions in both winning orders. Assert one transition and audit, no duplicate grant, and a retry never restores access after a later removal. |
 | Request review unknown commit / lost response | Integration + client | Distinguish a known rollback from an ambiguous commit. Exercise the read-only lookup after rollover and after later removal or expiry. Report the saved decision separately from current access. Pending, missing or unreadable results leave the attempted outcome uncertain. |
 | Request review write guards | Integration | Invalid proof or choice writes nothing. Restricted approval changes no state. A request invalidated by removal remains ineligible after restriction lift. Rollover cannot cause a stale request to grant access for the newly configured event. |
+| `UC-ADM-remove-volunteer-access` main, role only | SQL Server integration + client | Confirm the choice, commit the role removal, old eligibility invalidation, applicable assignment releases and one audit row together. An existing session loses role-derived capabilities and retains shopping eligibility from verified TCU email. |
+| `UC-ADM-remove-volunteer-access` main, restriction | SQL Server integration + client | Commit removal and restriction together. Existing sessions enforce general-information-only access. Retained TCU verification has no effect on protected participation while restricted. |
+| `UC-ADM-remove-volunteer-access` main, approval | SQL Server integration + client | Revoke the selected outstanding email approval, including with no matched account. Verify the permitted choice, retained history, one audit row, and no grant at later credential sign-in. |
+| `UC-ADM-remove-volunteer-access` 2a and 2b | Integration | Reject signed-out, non-admin, unreadable admin-role and invalid-antiforgery cases before any change. Return not found for missing targets after authorization. |
+| `UC-ADM-remove-volunteer-access` 3a | Client | Cancel the confirmation and assert no POST is sent. |
+| `UC-ADM-remove-volunteer-access` 4a | SQL Server integration | Repeat a completed removal and race two equivalent removals. Assert one set of effects and one change audit. Replay an old attempt after a new grant and verify the new grant is untouched. |
+| `UC-ADM-remove-volunteer-access` 4b | SQL Server integration + client | Inject failures after staging role, approval, assignment and audit changes. Assert full rollback and safe retry. Simulate a lost response, then check original-attempt read-back after rollover and preserve uncertainty when evidence is missing or unavailable. |
+| Competing removals | SQL Server integration + client | Race role-only and role-plus-restriction in both orders. Assert one generation advance and one change audit. The losing attempt gets stale context and can apply its remaining choice only after a new confirmation and only if still applicable. |
+| Removal vs. review | SQL Server integration | Start with an actionable `PENDING` request and use an account fixture eligible for the confirmed removal choice. If removal commits first, the row stays `PENDING` in the old generation and review writes no decision, role or audit, even after restriction lift. If approval commits first and creates a role, the old removal confirmation is stale. A removal confirmed against the new state preserves the `APPROVED` decision and revokes the role. Replaying the decision writes nothing. |
+| Revocation vs. email claim | SQL Server integration | Start with an outstanding approval. If revocation wins, the approval is revoked and a later claim writes no role or grant audit. If claim wins, the approval remains claimed, its grant and audit stay committed, and the old revocation context returns stale. |
+| Removal vs. direct grant | SQL Server integration | A grant that changes the observed account state makes the old removal context stale. An effective removal that wins advances the generation or approval revision, and an older grant confirmation cannot write. Lose an `EXISTING` response before revocation and verify replay cannot restore access, including with missing receipt evidence. An eligible new confirmation can create one new grant. |
+| Removal vs. sign-up | SQL Server integration | Use an eligible future shift in the removal scope. When sign-up commits first, its held row becomes `CANCELLED` and held count decreases by one. When removal commits first, restriction prevents any new hold, while role-only removal allows eligible 5c sign-up to take at most one `PENDING` slot. Assert unrelated rows and counts. |
+| Removal vs. rollover | SQL Server integration + client | When rollover wins, the stale POST writes no receipt, access, assignment or audit effect in either event. When removal wins, apply the change to the original event and read back its saved result after rollover. Assert the newly current event's role and requests are unchanged. |
+| Restriction and in-flight authorization | Integration | Pause a protected operation after its successful live authorization, commit restriction, then allow that operation to finish under §8.1. The next protected operation using the same session is denied. Check the stronger VOL sign-up transaction separately. |
+| Removal and historical request state | SQL Server integration + client | Preserve older request IDs and decisions. Older pending requests stay ineligible after lift. Allow a fresh request when eligible and keep the same-event decline guard across generations. Distinguish evidenced prior approval after removal or expiry from an unexplained approval with missing access. |
 
 ## Changes to the architecture-of-record
+
+`UC-ADM-remove-volunteer-access` uses existing ownership and transaction boundaries in architecture §5.2 and §8.2.
 
 No architecture change for `UC-ADM-review-volunteer-request`. Architecture §5.2 already assigns ADM the decision, VOL the request, and AUTH the access state.
 
@@ -754,6 +840,16 @@ No architecture change for `UC-ADM-review-volunteer-request`. Architecture §5.2
 **`UC-ADM-manage-shifts` revision (issue #108):** architecture §5.2 now records INF as the owner of events, locations, and operating hours, with Administration and Volunteer Scheduling depending on INF for them, and replaces the note that folded location setup into Administration with `OI-31`. [VOL.md](VOL.md) and [INF.md](INF.md) were updated in the same pull request to name INF's `EventConfigService`.
 
 ## Open questions & risks
+
+| Removal dependency | Required resolution before build |
+|---|---|
+| [#150](https://github.com/evelyntrann/cosc-40943-team-3-refrog/issues/150), AUTH and INF | Confirm cutoff, event-scoped legacy roles, lifecycle evidence, transactional enlistment and lock ordering. AUTH and protected-area owners confirm the shared live restriction interface and consumer inventory. |
+| [#151](https://github.com/evelyntrann/cosc-40943-team-3-refrog/issues/151), AUTH and VOL | Confirm generation access and ownership, transition of any pre-existing data, prior-event read-back and cross-schema history. |
+| [#154](https://github.com/evelyntrann/cosc-40943-team-3-refrog/issues/154), AUTH and ADM | Reconcile grant confirmation and `EXISTING` receipts. Confirm the shared claim/revoke identity, approval revision, absent-email/key locks and account registration or email-change ordering. Confirm which approvals can restore the target account and the selection projection and rules for matched, role-absent and historical targets. |
+| Assignment release, VOL and INF | Confirm the exact set of held rows that releases capacity, including in-progress or completed shifts and other-event rows. Preserve credited history. Confirm the shared account-before-shift lock with VOL. |
+| Off-season revocation, AUTH and INF | Confirm whether accountless approval revocation is writable with no current event and which original association authorizes it. |
+| Choice and audit policy, ADM and use-case owner | Confirm role-only POST-2 wording for already-restricted accounts and whether a completed 4a requires an action audit. Decide eligible administrator targets and self-removal before exposing those targets. Refer unresolved client policy to `OPEN-ISSUES.md`. |
+| `OI-6`, client and TCU data-governance owner | Resolve retention and disposal policy for attempt receipts and lifecycle evidence. The design sets no duration. |
 
 | Question / risk | Owner or source | Impact / interim handling |
 |---|---|---|
@@ -779,5 +875,7 @@ No architecture change for `UC-ADM-review-volunteer-request`. Architecture §5.2
 In a **fresh agent session in plan mode**, provide only: the four ADM use cases, their cited business rules, architecture section 8, and **this** design. Ask:
 
 > List every point you would still have to guess to implement `UC-ADM-view-dashboard`, `UC-ADM-manage-shifts`, and `UC-ADM-notify-volunteers`, and `UC-ADM-review-volunteer`. For each, say what you would guess and whether a wrong guess could violate a requirement. Do not write code.
+
+For the removal revision, use `UC-ADM-remove-volunteer-access` and its cited rules as the test scope. Ask the same questions about that use case, including races with request review, email claim, and rollover.
 
 For each finding, update this design **or** state why the guess cannot violate a requirement. Paste the resulting question/answer list into the PR description under **How it was verified**, inside a collapsed `<details><summary>Questions test</summary>…</details>` section. A teammate other than this document's author must review and approve the PR before anyone starts implementation from it.
