@@ -196,7 +196,9 @@ classDiagram
 
 ### The access request's states
 
-One record represents one account's request for one annual event. Only `PENDING` is created by `UC-VOL-request-access`; the later `UC-ADM-review-volunteer-request` design changes it to `APPROVED` or `DECLINED`. These are request-decision states, never authorization evidence. Authentication's current `ROLE_ACTIVE`, `NONE`, or `RESTRICTED` state remains authoritative for protected operations.
+The [removal lifecycle contract](ADM.md#uc-adm-remove-volunteer-access-remove-volunteer-access) governs the request key and status projection for #151. The base-flow sequence and API examples below describe a single generation. The service checks generation under the shared lock. For the self-service projection, keep the current-generation request and any evidenced historical approval distinct. An unexplained `APPROVED` with no live role still returns `REQUEST_STATE_UNAVAILABLE`.
+
+One record represents one account's request for one annual event and access generation. Only `PENDING` is created by `UC-VOL-request-access`. `UC-ADM-review-volunteer-request` changes it to `APPROVED` or `DECLINED` only while the request is actionable. Authentication's current `ROLE_ACTIVE`, `NONE`, or `RESTRICTED` state remains authoritative for protected operations.
 
 ```mermaid
 stateDiagram-v2
@@ -515,7 +517,7 @@ Rejected: storing the request as an Authentication role, which would grant or im
 **The server selects and stabilizes the annual event.** Both request endpoints use INF's current annual event. The browser supplies no event id, so a current-event decline cannot be bypassed by naming a different event. The coordinated request transaction locks the current-event selector until commit; event rollover takes the same lock. If the event cannot be established, the operation returns `503 VOLUNTEER_EVENT_UNAVAILABLE` and writes nothing (§8.2.1). When Administration advances the configured current event, the same account may create that event's request, which realizes `BR-volunteer-request-resubmission` without changing the prior row.
 Rejected: accepting an event id from the browser, which would let a caller choose the scope of the duplicate and decline checks. Rejected: selecting the nearest event by date inside VOL, which would duplicate Administration's event rule and invent tie-breaking behavior.
 
-**Current access takes precedence over request history.** The service checks `ICurrentUser.GetVolunteerAccessForUpdateAsync(eventId)` before looking up a request and holds the account/access lock through commit. `ROLE_ACTIVE` returns existing access (2a), `RESTRICTED` refuses self-request (2e), and unavailable state returns `503`; only `NONE` reaches request persistence. An `APPROVED` request paired with `NONE` is an inconsistent state, not authorization: return `503 REQUEST_STATE_UNAVAILABLE` and write nothing. This keeps an old `PENDING` or `APPROVED` row from overriding a later removal or expiry and prevents a request from granting a role.
+**Current access takes precedence over request history.** The service checks `ICurrentUser.GetVolunteerAccessForUpdateAsync(eventId)` before looking up a request and holds the account/access lock through commit. `ROLE_ACTIVE` returns existing access (2a), `RESTRICTED` refuses self-request (2e), and unavailable state returns `503`. With `NONE`, evaluate requests under the removal lifecycle contract. An approved request paired with `NONE` and no authoritative evidence of removal or expiry returns `503 REQUEST_STATE_UNAVAILABLE` and writes nothing.
 Rejected: deriving access from request status, which would duplicate Authentication's authorization state and let stale data restore permissions. Rejected: checking the request first, which could show pending or approved access to a restricted account.
 
 **Request submission is idempotent by account and event.** SQL Server enforces one row for `(account_id, event_id)`. The service reads first for the ordinary 2b path; the persistence adapter handles only that named unique-constraint violation, rolls back, and re-reads in a fresh EF Core scope. It returns the committed row only when one exists. Any other constraint failure remains a save failure (`FR-SAVE-confirmed-success`).
@@ -590,11 +592,12 @@ erDiagram
 | `id` | Surrogate key |
 | `account_id` | References Authentication's account; always taken from the session |
 | `event_id` | References Administration's annual event selected by the server |
+| access generation | AUTH generation captured under the shared account/access lock |
 | `status` | `PENDING`, `APPROVED`, or `DECLINED`; never used directly for authorization |
 | `requested_at` | When the request was first committed (`datetimeoffset`, UTC, §8.2.2) |
 | `status_changed_at` | When the current request status was committed (`datetimeoffset`, UTC) |
 
-Constraint: explicitly named **unique (`account_id`, `event_id`)**, so the persistence adapter can distinguish only this duplicate from other database errors. Index on (`event_id`, `status`) supports the later administrator pending-request list. Account and event foreign keys use restrictive, non-cascading deletion behavior. Request and status timestamps are retained with the record; deletion or archival timing remains unresolved under `OI-6`, so this design adds no cleanup job and does not silently delete requests when an account or event is removed.
+Constraint: explicitly named unique key on account, event and access generation, so the persistence adapter can distinguish this duplicate from other database errors. Same-event decline checks include all retained generations. Index on (`event_id`, `status`) supports the administrator pending-request list, which filters to the actionable generation. Account and event foreign keys use restrictive, non-cascading deletion behavior pending #151's cross-schema history decision. Request and status timestamps are retained with the record under `OI-6`.
 
 `shift_assignment`:
 
