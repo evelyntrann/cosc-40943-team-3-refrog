@@ -58,6 +58,32 @@ public static class VolunteerEndpoints
                 : Results.Ok(ApiResponse.Success(outcome.Result!));
         });
 
+        group.MapDelete("/{shiftId:guid}/assignments/me", async (
+            Guid shiftId,
+            HttpContext context,
+            [FromServices] VolunteerAuthorization auth,
+            [FromServices] AssignmentService service,
+            CancellationToken cancellationToken) =>
+        {
+            var access = await auth.RequireVolunteerUserAsync(context.User);
+            if (!access.Granted)
+            {
+                return Results.Json(
+                    ApiResponse.Failure<CancelResultDto>(access.Refusal!),
+                    statusCode: access.StatusCode);
+            }
+
+            var outcome = await service.CancelAsync(access.Actor!.AccountId, shiftId, cancellationToken);
+            if (!outcome.Succeeded)
+            {
+                return Results.Json(
+                    ApiResponse.Failure<CancelResultDto>(outcome.Refusal!),
+                    statusCode: outcome.StatusCode);
+            }
+
+            return Results.Ok(ApiResponse.Success(outcome.Result!));
+        });
+
         return app;
     }
 }
