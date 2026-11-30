@@ -114,8 +114,122 @@ public sealed class OpenShiftsFormTests
         Assert.AreEqual("This shift is already full.", form.SignUpError.Message);
     }
 
+    // UC-VOL-cancel-shift 5a
+    [TestMethod]
+    public void DismissCancelClearsPendingConfirmationWithoutSendingRequest()
+    {
+        var server = new ScriptedServer();
+        var form = server.Form();
+        var shift = new OpenShiftDto(ShiftId, EventId, LocationId, "Commons",
+            new DateTimeOffset(2027, 5, 3, 19, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2027, 5, 3, 23, 0, 0, TimeSpan.Zero),
+            3, 2, true);
+
+        form.RequestCancel(shift);
+        Assert.AreEqual(shift, form.PendingCancelShift);
+
+        form.DismissCancel();
+
+        Assert.IsNull(form.PendingCancelShift);
+        Assert.AreEqual(0, server.DeleteCalls);
+    }
+
+    // UC-VOL-cancel-shift main
+    [TestMethod]
+    public async Task ConfirmCancelSucceedsSetsCancelledFeedbackAndReloads()
+    {
+        var server = new ScriptedServer();
+        var form = server.Form();
+        var shift = new OpenShiftDto(ShiftId, EventId, LocationId, "Commons",
+            new DateTimeOffset(2027, 5, 3, 19, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2027, 5, 3, 23, 0, 0, TimeSpan.Zero),
+            3, 2, true);
+
+        form.RequestCancel(shift);
+        var cancelled = await form.ConfirmCancelAsync();
+
+        Assert.IsTrue(cancelled);
+        Assert.AreEqual(1, server.DeleteCalls);
+        Assert.IsNull(form.PendingCancelShift);
+        Assert.IsNull(form.CancelError);
+        Assert.AreEqual("Cancelled.", form.FeedbackMessage);
+    }
+
+    // UC-VOL-cancel-shift 6a
+    [TestMethod]
+    public async Task ConfirmCancelFailureSetsCancelErrorAndLeavesNoSuccessFeedback()
+    {
+        var server = new ScriptedServer
+        {
+            CancelResponse = (HttpStatusCode.InternalServerError, ApiResponse.Failure<CancelResultDto>(new ApiError(
+                ApiErrorCategory.Unexpected, "SAVE_FAILED", "Cancellation did not complete. You remain assigned to this shift.")))
+        };
+        var form = server.Form();
+        var shift = new OpenShiftDto(ShiftId, EventId, LocationId, "Commons",
+            new DateTimeOffset(2027, 5, 3, 19, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2027, 5, 3, 23, 0, 0, TimeSpan.Zero),
+            3, 2, true);
+
+        form.RequestCancel(shift);
+        var cancelled = await form.ConfirmCancelAsync();
+
+        Assert.IsFalse(cancelled);
+        Assert.IsNull(form.FeedbackMessage);
+        Assert.IsNotNull(form.CancelError);
+        Assert.AreEqual("SAVE_FAILED", form.CancelError.Code);
+    }
+
+    // UC-VOL-cancel-shift, unknown outcome (FR-SAVE-unknown-outcome)
+    [TestMethod]
+    public async Task LostCancelResponseReportsCancelledWhenReloadShowsNotAssigned()
+    {
+        var server = new ScriptedServer { ThrowOnDelete = true };
+        var form = server.Form();
+        var shift = new OpenShiftDto(ShiftId, EventId, LocationId, "Commons",
+            new DateTimeOffset(2027, 5, 3, 19, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2027, 5, 3, 23, 0, 0, TimeSpan.Zero),
+            3, 2, true);
+
+        form.RequestCancel(shift);
+        var cancelled = await form.ConfirmCancelAsync();
+
+        Assert.IsTrue(cancelled);
+        Assert.IsNull(form.CancelError);
+        Assert.AreEqual("Cancelled.", form.FeedbackMessage);
+    }
+
+    // UC-VOL-cancel-shift, unknown outcome when shift is still assigned
+    [TestMethod]
+    public async Task LostCancelResponseReportsFailureWhenReloadShowsStillAssigned()
+    {
+        var server = new ScriptedServer
+        {
+            ThrowOnDelete = true,
+            ListResponse = (HttpStatusCode.OK, ApiResponse.Success<IReadOnlyList<OpenShiftDto>>(new[]
+            {
+                new OpenShiftDto(ShiftId, EventId, LocationId, "Commons",
+                    new DateTimeOffset(2027, 5, 3, 19, 0, 0, TimeSpan.Zero),
+                    new DateTimeOffset(2027, 5, 3, 23, 0, 0, TimeSpan.Zero),
+                    3, 2, true)
+            }))
+        };
+        var form = server.Form();
+
+        await form.LoadAsync();
+        form.RequestCancel(form.Shifts[0]);
+        var cancelled = await form.ConfirmCancelAsync();
+
+        Assert.IsFalse(cancelled);
+        Assert.IsNull(form.FeedbackMessage);
+        Assert.IsNotNull(form.CancelError);
+        Assert.AreEqual("SAVE_FAILED", form.CancelError.Code);
+    }
+
     private sealed class ScriptedServer : HttpMessageHandler
     {
+        public int DeleteCalls { get; private set; }
+        public bool ThrowOnDelete { get; set; }
+
         public (HttpStatusCode, ApiResponse<IReadOnlyList<OpenShiftDto>>) ListResponse { get; set; } =
             (HttpStatusCode.OK, ApiResponse.Success<IReadOnlyList<OpenShiftDto>>(new[]
             {
@@ -129,19 +243,33 @@ public sealed class OpenShiftsFormTests
             (HttpStatusCode.Created, ApiResponse.Success(new SignUpResultDto(
                 Guid.NewGuid(), ShiftId, AssignmentStatus.Active, 1, false)));
 
+        public (HttpStatusCode, ApiResponse<CancelResultDto>) CancelResponse { get; set; } =
+            (HttpStatusCode.OK, ApiResponse.Success(new CancelResultDto(false)));
+
         public OpenShiftsForm Form() => new(new HttpClient(this) { BaseAddress = new Uri("https://localhost/") });
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath;
-            if (path == "/api/v1/shifts/open")
+            if (request.Method == HttpMethod.Get && path == "/api/v1/shifts/open")
             {
                 return Task.FromResult(Json(ListResponse.Item1, ListResponse.Item2));
             }
 
-            if (path.StartsWith("/api/v1/shifts/", StringComparison.Ordinal) && path.EndsWith("/assignments", StringComparison.Ordinal))
+            if (request.Method == HttpMethod.Post && path.StartsWith("/api/v1/shifts/", StringComparison.Ordinal) && path.EndsWith("/assignments", StringComparison.Ordinal))
             {
                 return Task.FromResult(Json(SignUpResponse.Item1, SignUpResponse.Item2));
+            }
+
+            if (request.Method == HttpMethod.Delete && path.StartsWith("/api/v1/shifts/", StringComparison.Ordinal) && path.EndsWith("/assignments/me", StringComparison.Ordinal))
+            {
+                DeleteCalls++;
+                if (ThrowOnDelete)
+                {
+                    throw new HttpRequestException("Simulated connection drop.");
+                }
+
+                return Task.FromResult(Json(CancelResponse.Item1, CancelResponse.Item2));
             }
 
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));

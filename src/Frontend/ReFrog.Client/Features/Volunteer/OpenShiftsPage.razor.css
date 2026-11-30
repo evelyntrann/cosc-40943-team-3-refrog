@@ -134,3 +134,37 @@
   border: 1px solid #4d1979;
   color: #4d1979;
 }
+
+.btn-danger {
+  background-color: #9b1c1c;
+  color: #fff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background-color: #771d1d;
+}
+
+.btn-danger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.cancel-confirm {
+  padding: 0.75rem;
+  border: 1px solid #f8b4b4;
+  border-radius: 6px;
+  background-color: #fde8e8;
+}
+
+.cancel-prompt {
+  margin: 0 0 0.75rem;
+  font-size: 0.9rem;
+  color: #9b1c1c;
+  font-weight: 600;
+}
+
+.cancel-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}

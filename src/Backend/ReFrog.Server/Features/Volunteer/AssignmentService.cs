@@ -14,6 +14,11 @@ public sealed record SignUpOutcome(int StatusCode, SignUpResultDto? Result, ApiE
     public bool Succeeded => Refusal is null && Result is not null;
 }
 
+public sealed record CancelOutcome(int StatusCode, CancelResultDto? Result, ApiError? Refusal)
+{
+    public bool Succeeded => Refusal is null && Result is not null;
+}
+
 public sealed class AssignmentService(
     IVolStore volStore,
     ShiftService shiftService,
@@ -26,6 +31,10 @@ public sealed class AssignmentService(
     private static readonly Action<ILogger, Exception?> LogUnexpectedSignUpError =
         LoggerMessage.Define(LogLevel.Error, new EventId(7303, "VolunteerSignUpUnexpectedError"),
             "An unexpected error occurred during volunteer sign-up");
+
+    private static readonly Action<ILogger, Exception?> LogUnexpectedCancelError =
+        LoggerMessage.Define(LogLevel.Error, new EventId(7304, "VolunteerCancelUnexpectedError"),
+            "An unexpected error occurred during volunteer shift cancellation");
 
     public async Task<IReadOnlyList<OpenShiftDto>> ListOpenShiftsAsync(
         Guid volunteerId, CancellationToken cancellationToken)
@@ -203,11 +212,59 @@ public sealed class AssignmentService(
         }
     }
 
+    public async Task<CancelOutcome> CancelAsync(
+        Guid volunteerId, Guid shiftId, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+
+        try
+        {
+            await using var tx = await unitOfWork.BeginAsync(cancellationToken);
+            await unitOfWork.EnlistAsync(volDb, cancellationToken);
+
+            // Lock the target shift so cancel and sign-up serialize (VOL.md key decisions)
+            var lockedShift = await shiftService.LockForAssignmentAsync(shiftId, cancellationToken);
+
+            var existing = await volStore.FindByShiftAndVolunteerAsync(shiftId, volunteerId, cancellationToken);
+            if (existing is null)
+            {
+                return CancelRefuse(404, ApiErrorCategory.Validation, "NOT_ASSIGNED", "You are not assigned to this shift.");
+            }
+
+            if (existing.Status is AssignmentStatus.Cancelled or AssignmentStatus.Denied)
+            {
+                return new CancelOutcome(200, new CancelResultDto(false), null);
+            }
+
+            if (lockedShift is null || lockedShift.StartsAt <= now)
+            {
+                return CancelRefuse(409, ApiErrorCategory.Validation, "SHIFT_STARTED",
+                    "This shift has already started and cannot be cancelled.");
+            }
+
+            existing.Status = AssignmentStatus.Cancelled;
+            existing.CancelledAt = now;
+            await volStore.UpdateAssignmentAsync(existing, cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+
+            return new CancelOutcome(200, new CancelResultDto(false), null);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogUnexpectedCancelError(logger, exception);
+            return CancelRefuse(500, ApiErrorCategory.Unexpected, "SAVE_FAILED",
+                "Cancellation did not complete. You remain assigned to this shift.");
+        }
+    }
+
     private static bool IsUniqueConstraintViolation(DbUpdateException ex)
     {
         return ex.InnerException is SqlException sqlEx && (sqlEx.Number == 2627 || sqlEx.Number == 2601);
     }
 
     private static SignUpOutcome Refuse(int status, ApiErrorCategory category, string code, string message) =>
+        new(status, null, new ApiError(category, code, message));
+
+    private static CancelOutcome CancelRefuse(int status, ApiErrorCategory category, string code, string message) =>
         new(status, null, new ApiError(category, code, message));
 }

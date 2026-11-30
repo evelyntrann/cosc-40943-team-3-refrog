@@ -11,6 +11,8 @@ public sealed class OpenShiftsForm(HttpClient http)
     public bool Busy { get; private set; }
     public ApiError? LoadError { get; private set; }
     public ApiError? SignUpError { get; private set; }
+    public ApiError? CancelError { get; private set; }
+    public OpenShiftDto? PendingCancelShift { get; private set; }
     public string? FeedbackMessage { get; private set; }
 
     public async Task LoadAsync()
@@ -40,10 +42,77 @@ public sealed class OpenShiftsForm(HttpClient http)
         }
     }
 
+    public void RequestCancel(OpenShiftDto shift)
+    {
+        ArgumentNullException.ThrowIfNull(shift);
+        CancelError = null;
+        SignUpError = null;
+        FeedbackMessage = null;
+        PendingCancelShift = shift;
+    }
+
+    public void DismissCancel()
+    {
+        PendingCancelShift = null;
+    }
+
+    public async Task<bool> ConfirmCancelAsync()
+    {
+        if (PendingCancelShift is null)
+        {
+            return false;
+        }
+
+        var shiftId = PendingCancelShift.ShiftId;
+        Busy = true;
+        CancelError = null;
+        SignUpError = null;
+        FeedbackMessage = null;
+
+        try
+        {
+            using var response = await http.DeleteAsync(new Uri($"api/v1/shifts/{shiftId}/assignments/me", UriKind.Relative));
+            var answer = await response.Content.ReadFromJsonAsync<ApiResponse<CancelResultDto>>();
+
+            if (response.IsSuccessStatusCode && answer?.Data is { Assigned: false })
+            {
+                PendingCancelShift = null;
+                FeedbackMessage = "Cancelled.";
+                await LoadAsync();
+                return true;
+            }
+
+            PendingCancelShift = null;
+            CancelError = answer?.Error ?? Unavailable("SAVE_FAILED", "Cancellation did not complete. You remain assigned to this shift.");
+            await LoadAsync();
+            return false;
+        }
+        catch (Exception)
+        {
+            // FR-SAVE-unknown-outcome: re-check current state rather than assuming failure when response is lost.
+            PendingCancelShift = null;
+            await LoadAsync();
+            if (LoadError is null && !Shifts.Any(s => s.ShiftId == shiftId && s.AssignedToMe))
+            {
+                FeedbackMessage = "Cancelled.";
+                return true;
+            }
+
+            CancelError = Unavailable("SAVE_FAILED", "Cancellation did not complete. You remain assigned to this shift.");
+            return false;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
     public async Task<SignUpResultDto?> SignUpAsync(Guid shiftId)
     {
         Busy = true;
         SignUpError = null;
+        CancelError = null;
+        PendingCancelShift = null;
         FeedbackMessage = null;
 
         try

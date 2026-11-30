@@ -28,3 +28,6 @@ public sealed record SignUpResultDto(
     string Status,
     int OpenSlots,
     bool AlreadyAssigned);
+
+/// <summary>Outcome of cancelling a shift assignment (UC-VOL-cancel-shift step 6, duplicate).</summary>
+public sealed record CancelResultDto(bool Assigned);
