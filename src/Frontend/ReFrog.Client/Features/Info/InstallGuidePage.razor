@@ -1,0 +1,85 @@
+@page "/get-app"
+
+<PageTitle>Get the App · ReFrog</PageTitle>
+
+<div class="install-guide">
+    <p class="eyebrow">ReFrog on your device</p>
+    <h1>Get the App</h1>
+    <p class="intro">Keep ReFrog a tap away. Add it to your home screen or app launcher, or keep using it in your browser.</p>
+
+    @if (environment.IsInstalled)
+    {
+        <section class="installed notice" aria-label="Installation status">
+            <h2>ReFrog is installed</h2>
+            <p>Connect to the internet and reopen or reload ReFrog for the current website. Manage or remove it through your device's app settings or your browser's installed-app settings.</p>
+        </section>
+    }
+
+    <section class="guide-card" aria-labelledby="device-heading">
+        <h2 id="device-heading">Choose your device</h2>
+        <p>Viewing instructions for another device? Select it below.</p>
+        <div class="platforms" role="group" aria-label="Device platform">
+            @foreach (var platform in InstallGuideContent.Platforms)
+            {
+                <button type="button" aria-pressed="@(selectedPlatform == platform.Id ? "true" : "false")"
+                        data-platform="@platform.Id" @onclick="() => SelectPlatform(platform.Id)">@platform.Label</button>
+            }
+        </div>
+
+        <div class="instructions" aria-live="polite" aria-atomic="true">
+            <h3>Install on @InstallGuideContent.Label(selectedPlatform)</h3>
+            @if (selectedPlatform == "UNKNOWN")
+            {
+                <p class="general-guidance">We couldn't identify your device. Choose a platform above, or use the general steps below.</p>
+            }
+            <ol>
+                @foreach (var step in InstallGuideContent.Steps(selectedPlatform, environment.Browser))
+                {
+                    <li>
+                        <span class="step-visual" aria-hidden="true">
+                            @if (step.Symbol == "share")
+                            {
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 15V2m-4 4 4-4 4 4M5 10H3v12h18V10h-2" /></svg>
+                            }
+                            else
+                            {
+                                @step.Symbol
+                            }
+                        </span>
+                        <div><h4>@step.Title</h4><p>@step.Body</p></div>
+                    </li>
+                }
+            </ol>
+        </div>
+
+        @if (!environment.IsInstalled)
+        {
+            @if (CanPrompt)
+            {
+                <button type="button" class="install-action" disabled="@prompting" @onclick="InstallAsync">@(prompting ? "Opening installation…" : "Install App")</button>
+                <p class="action-note">Opens your current browser's installation dialog.</p>
+            }
+            else
+            {
+                <p class="manual-guidance">Use the steps above when an Install App button isn't available.</p>
+            }
+        }
+        @if (statusMessage is not null)
+        {
+            <p class="notice" role="status">@statusMessage</p>
+        }
+    </section>
+
+    <section class="faq" aria-labelledby="faq-heading">
+        <h2 id="faq-heading">Installation questions</h2>
+        @foreach (var question in InstallGuideContent.Questions)
+        {
+            var expanded = expandedQuestions.Contains(question.Id);
+            <div class="faq-item">
+                <h3><button type="button" id="question-@question.Id" aria-expanded="@(expanded ? "true" : "false")"
+                            aria-controls="answer-@question.Id" @onclick="() => ToggleQuestion(question.Id)">@question.Question <span aria-hidden="true">@(expanded ? "−" : "+")</span></button></h3>
+                <div id="answer-@question.Id" aria-labelledby="question-@question.Id" hidden="@(!expanded)"><p>@question.Answer</p></div>
+            </div>
+        }
+    </section>
+</div>
