@@ -2,16 +2,18 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using ReFrog.Contracts.Administration;
 using ReFrog.Contracts.Api;
 using ReFrog.Contracts.Volunteer;
 using ReFrog.Server.Features.Administration.Persistence;
 using ReFrog.Server.Features.Volunteer;
+using ReFrog.Server.Tests.Support;
 
 namespace ReFrog.Server.Tests.Administration;
 
-// UC-ADM-manage-shifts 6a1: ADM.md test rows "6a" (preview), "6a1 affected volunteers", and "6a stale version".
-// Sample data only.
+// UC-ADM-manage-shifts 6a1: ADM.md test rows "6a" (preview), "6a1 affected volunteers", "6a stale version", and
+// "Audit/privacy" for the preview's logs. Sample data only.
 [TestClass]
 public sealed class AdminShiftImpactEndpointTests
 {
@@ -248,6 +250,45 @@ public sealed class AdminShiftImpactEndpointTests
         using var client = await fixture.SignedInClientAsync(Admin);
 
         await AssertRefusedAsync(client, shift.Id, RemoveQuery(shift), HttpStatusCode.ServiceUnavailable, "UNAVAILABLE");
+    }
+
+    // "6a1 affected volunteers" with "Audit/privacy" (architecture §8.2.7): the administrator is shown each held
+    // volunteer's email, and none of those emails is written to the logs. Every level and category is captured,
+    // stricter than the app's configured filters, and the capture must hold the preview request's own entries, so an
+    // empty log cannot pass.
+    [TestMethod]
+    public async Task APreviewShowsTheAffectedEmailsButLogsNone()
+    {
+        var logs = new AffiliationFixture.CapturingLoggerProvider();
+        await using var fixture = await AdminShiftFixture.CreateAsync(services => CaptureEveryLog(services, logs));
+        await fixture.CreateAccountAsync(Admin, isAdministrator: true);
+        var shift = await fixture.SeedShiftAsync();
+        string[] emails = ["approved.volunteer@example.org", "pending.volunteer@example.org"];
+        await SeedVolunteerAsync(fixture, shift, emails[0], AssignmentStatus.Active);
+        await SeedVolunteerAsync(fixture, shift, emails[1], AssignmentStatus.Pending);
+        using var client = await fixture.SignedInClientAsync(Admin);
+        var before = logs.Messages.Count();
+
+        var impact = await ImpactAsync(client, shift, RemoveQuery(shift));
+
+        CollectionAssert.AreEquivalent(emails, impact.AffectedVolunteers.Select(x => x.Email).ToArray(),
+            "6a1: the administrator sees who is affected.");
+        var duringPreview = logs.Messages.Skip(before).ToList();
+        Assert.IsTrue(duringPreview.Any(line => line.Contains(
+                $"/api/v1/admin/shifts/{shift.Id}/impact", StringComparison.OrdinalIgnoreCase)),
+            "The capture holds the preview request's own entries.");
+        foreach (var email in emails)
+        {
+            var leaked = duringPreview.FirstOrDefault(line => line.Contains(email, StringComparison.OrdinalIgnoreCase));
+            Assert.IsNull(leaked, $"An affected volunteer's email was logged: {leaked}");
+        }
+    }
+
+    /// <summary>Sends every log entry, at every level and from every category, to <paramref name="logs"/>.</summary>
+    private static void CaptureEveryLog(IServiceCollection services, AffiliationFixture.CapturingLoggerProvider logs)
+    {
+        services.AddSingleton<ILoggerProvider>(logs);
+        services.AddLogging(logging => logging.AddFilter<AffiliationFixture.CapturingLoggerProvider>(null, LogLevel.Trace));
     }
 
     private static async Task SeedVolunteerAsync(AdminShiftFixture fixture, Shift shift, string email, string status)

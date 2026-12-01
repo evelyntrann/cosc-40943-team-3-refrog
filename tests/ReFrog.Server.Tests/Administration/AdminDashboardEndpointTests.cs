@@ -2,10 +2,12 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using ReFrog.Contracts.Administration;
 using ReFrog.Contracts.Api;
 using ReFrog.Contracts.Volunteer;
 using ReFrog.Server.Features.Volunteer;
+using ReFrog.Server.Tests.Support;
 
 namespace ReFrog.Server.Tests.Administration;
 
@@ -161,5 +163,46 @@ public sealed class AdminDashboardEndpointTests
         Assert.Contains("\"activeCount\":1", text);
         Assert.DoesNotContain(volunteerId.ToString(), text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(Volunteer, text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // "Audit/privacy" (architecture §8.2.7): reading held sign-ups for the dashboard writes no volunteer email to the
+    // logs. Every level and category is captured, stricter than the app's configured filters, and the capture must
+    // hold the request's own entries, so an empty log cannot pass.
+    [TestMethod]
+    public async Task ASuccessfulDashboardReadLogsNoVolunteerEmail()
+    {
+        var logs = new AffiliationFixture.CapturingLoggerProvider();
+        await using var fixture = await AdminShiftFixture.CreateAsync(services => CaptureEveryLog(services, logs));
+        await fixture.CreateAccountAsync(Admin, isAdministrator: true);
+        var shift = await fixture.SeedShiftAsync(requiredCount: 3);
+        string[] emails = ["approved.volunteer@example.org", "pending.volunteer@example.org"];
+        await fixture.SeedAssignmentAsync(
+            shift.Id, await fixture.CreateAccountAsync(emails[0], isAdministrator: false), AssignmentStatus.Active);
+        await fixture.SeedAssignmentAsync(
+            shift.Id, await fixture.CreateAccountAsync(emails[1], isAdministrator: false), AssignmentStatus.Pending);
+        using var client = await fixture.SignedInClientAsync(Admin);
+        var before = logs.Messages.Count();
+
+        using var response = await client.GetAsync(DashboardUri);
+
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        var commons = (await response.Content.ReadFromJsonAsync<ApiResponse<DashboardResponse>>())!.Data!.Locations
+            .Single(x => x.LocationId == fixture.Commons);
+        Assert.AreEqual(new DashboardCoverage(3, 1, 1, 2, 1), commons.Coverage, "Both held sign-ups were read.");
+        var duringRead = logs.Messages.Skip(before).ToList();
+        Assert.IsTrue(duringRead.Any(line => line.Contains(DashboardUri.OriginalString, StringComparison.Ordinal)),
+            "The capture holds the dashboard request's own entries.");
+        foreach (var email in emails)
+        {
+            var leaked = duringRead.FirstOrDefault(line => line.Contains(email, StringComparison.OrdinalIgnoreCase));
+            Assert.IsNull(leaked, $"A volunteer email was logged: {leaked}");
+        }
+    }
+
+    /// <summary>Sends every log entry, at every level and from every category, to <paramref name="logs"/>.</summary>
+    private static void CaptureEveryLog(IServiceCollection services, AffiliationFixture.CapturingLoggerProvider logs)
+    {
+        services.AddSingleton<ILoggerProvider>(logs);
+        services.AddLogging(logging => logging.AddFilter<AffiliationFixture.CapturingLoggerProvider>(null, LogLevel.Trace));
     }
 }
