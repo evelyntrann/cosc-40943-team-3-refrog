@@ -1,7 +1,11 @@
 .intro,
 .hint {
-  color: #62596b;
+  color: var(--rf-ink-soft, #4f4759);
   line-height: 1.5;
+}
+
+.intro {
+  max-width: 60rem;
 }
 
 .hint {
@@ -16,15 +20,19 @@
   padding: 0;
 }
 
+/* As many columns as fit, each at least 22rem, one column on phones; no fixed breakpoints. */
 .locations {
+  align-items: start;
   gap: 1rem;
-  max-width: 40rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
 }
 
 .locations > li {
-  border: 1px solid #e2dde5;
-  border-radius: 0.75rem;
-  padding: 0.9rem 1rem;
+  background: var(--rf-surface, #fff);
+  border: 1px solid var(--rf-lavender-200, #e2d5f3);
+  border-radius: var(--rf-radius, 0.75rem);
+  box-shadow: var(--rf-shadow, 0 6px 20px rgba(46, 26, 71, 0.08));
+  padding: 1rem 1.1rem;
 }
 
 .locations > li.unfilled {

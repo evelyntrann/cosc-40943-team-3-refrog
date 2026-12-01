@@ -55,11 +55,14 @@ h1:focus {
   outline: none;
 }
 
-/* Laptops and desktops: slightly larger type, so every rem-sized part scales with it (media queries still use 16px). */
-@media (min-width: 90rem) {
-  html {
-    font-size: 106.25%;
-  }
+/*
+ * Type grows with the screen instead of stepping at fixed widths: the reader's default size (16 px unless they changed
+ * it) up to about 1280 px wide, about 18 px on a 1700 px laptop, at most 19 px. Every rem-sized part scales with it;
+ * browser zoom and the reader's own text setting still apply, and the floor is their default size (WCAG 1.4.4).
+ * Media queries are unaffected: they measure in the browser's default size.
+ */
+html {
+  font-size: clamp(100%, 0.6rem + 0.5vw, 118.75%);
 }
 
 :focus-visible {

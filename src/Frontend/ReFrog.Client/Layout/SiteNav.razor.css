@@ -1,5 +1,5 @@
 /*
- * Site navigation: a top bar with a Menu button on phones, a sidebar from 60rem (UI-responsive). Text keeps WCAG AA
+ * Site navigation: a top bar with a Menu button on phones, a sidebar from 48rem (UI-responsive). Text keeps WCAG AA
  * contrast and controls keep 3:1 borders (UI-wcag-aa).
  */
 .topbar {
@@ -242,7 +242,7 @@ ul {
   background: var(--rf-lavender-100, #f1eafa);
 }
 
-@media (min-width: 60rem) {
+@media (min-width: 48rem) {
   .topbar {
     display: none;
   }
