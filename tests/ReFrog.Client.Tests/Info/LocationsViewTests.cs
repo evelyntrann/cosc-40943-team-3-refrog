@@ -29,6 +29,37 @@ public sealed class LocationsViewTests
     }
 
     [TestMethod]
+    [DataRow("", "", DisplayName = "no hours published")]
+    [DataRow("Monday", "Monday")]
+    [DataRow("Monday and Tuesday", "Monday,Tuesday")]
+    [DataRow("Monday and Wednesday", "Wednesday,Monday")]
+    [DataRow("Monday–Saturday", "Monday,Tuesday,Wednesday,Thursday,Friday,Saturday")]
+    [DataRow("Monday, Wednesday, Friday", "Friday,Monday,Wednesday")]
+    public void OpenDaysReadAsOnePhrase(string expected, string days)
+    {
+        var schedule = days.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(day => new LocationOpeningHours(Enum.Parse<DayOfWeek>(day), new TimeOnly(14, 0), new TimeOnly(18, 0)))
+            .ToList();
+
+        Assert.AreEqual(expected, LocationsView.DescribeDays(schedule));
+    }
+
+    [TestMethod]
+    public void SharedHoursAreShownOnceAndDifferentHoursSaySo()
+    {
+        var same = new List<LocationOpeningHours>
+        {
+            new(DayOfWeek.Monday, new TimeOnly(14, 0), new TimeOnly(18, 0)),
+            new(DayOfWeek.Tuesday, new TimeOnly(14, 0), new TimeOnly(18, 0)),
+        };
+        var different = new List<LocationOpeningHours>(same) { new(DayOfWeek.Saturday, new TimeOnly(10, 0), new TimeOnly(14, 0)) };
+
+        Assert.AreEqual("2:00 p.m. to 6:00 p.m.", LocationsView.DescribeHours(same));
+        Assert.AreEqual("Hours vary by day", LocationsView.DescribeHours(different));
+        Assert.AreEqual(string.Empty, LocationsView.DescribeHours([]));
+    }
+
+    [TestMethod]
     public async Task ListedLocationsAreKeptInTheServersOrder()
     {
         var second = Site with { LocationId = Guid.NewGuid(), Name = "Sample Site B" };

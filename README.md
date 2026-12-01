@@ -23,7 +23,14 @@ dotnet user-secrets set "Authentication:AdministratorEmails:0" "<your email>"
 # 3. Create or update the database, then run
 dotnet run -- --apply-migrations
 dotnet run --launch-profile https      # then open https://localhost:7257/register
+
+# 4. Optional, local demo only: a sample event and seven locations (see the file's header)
+cd ../../..
+docker exec -i refrog-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa \
+  -P '<same>' -C -d ReFrogDev -b < scripts/demo-seed.sql
 ```
+
+In zsh, paste these commands without the `#` comment lines, or run `setopt interactivecomments` first.
 
 Email goes through the shared `IEmailSender` adapter. Local development uses Mailpit over SMTP: run `docker compose up -d mailpit`, start ReFrog in the Development environment, then inspect captured messages at `http://localhost:8025`. Mailpit listens only on the local machine through the compose port bindings and does not deliver real email. The repository also contains a candidate Microsoft Graph adapter for evaluation ([setup](docs/operations/microsoft-365-email.md)), but no production provider is approved or selected (`OI-25`). A non-development deployment without an approved provider reports email delivery unavailable.
 
