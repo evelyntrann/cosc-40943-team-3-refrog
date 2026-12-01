@@ -52,4 +52,34 @@ public sealed class LocationsView(HttpClient http)
     /// <summary>One opening period on a 12-hour clock, for example "2:00 p.m. to 6:00 p.m." (architecture §8.2.2).</summary>
     public static string FormatHours(LocationOpeningHours hours) =>
         $"{EventTime.FormatTime(hours.OpenTime)} to {EventTime.FormatTime(hours.CloseTime)}";
+
+    /// <summary>
+    /// A schedule's open days in one phrase for the home page summary: "Monday", "Monday and Tuesday",
+    /// "Monday–Saturday" for three or more days in a row, otherwise a comma list. Empty when no hours are published.
+    /// </summary>
+    public static string DescribeDays(IReadOnlyList<LocationOpeningHours> schedule)
+    {
+        var days = schedule.Select(x => x.DayOfWeek).Distinct().Order().ToList();
+        var consecutive = days.Zip(days.Skip(1), (earlier, later) => later - earlier).All(step => step == 1);
+        return days.Count switch
+        {
+            0 => string.Empty,
+            1 => $"{days[0]}",
+            2 => $"{days[0]} and {days[1]}",
+            _ when consecutive => $"{days[0]}–{days[^1]}",
+            _ => string.Join(", ", days),
+        };
+    }
+
+    /// <summary>The one opening period every listed day shares, or "Hours vary by day"; empty when none is published.</summary>
+    public static string DescribeHours(IReadOnlyList<LocationOpeningHours> schedule)
+    {
+        var periods = schedule.Select(x => (x.OpenTime, x.CloseTime)).Distinct().ToList();
+        return periods.Count switch
+        {
+            0 => string.Empty,
+            1 => FormatHours(schedule[0]),
+            _ => "Hours vary by day",
+        };
+    }
 }
