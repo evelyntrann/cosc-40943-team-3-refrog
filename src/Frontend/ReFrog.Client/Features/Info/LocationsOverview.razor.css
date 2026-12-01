@@ -63,6 +63,11 @@
   background: var(--rf-lavender-50, #faf7fd);
 }
 
+.locations-table tbody tr:hover th,
+.locations-table tbody tr:hover td {
+  background: var(--rf-lavender-100, #f1eafa);
+}
+
 .locations-table tbody th {
   font-weight: 400;
   width: 42%;
@@ -138,36 +143,6 @@
 
 .locations-retry:hover {
   background: var(--rf-purple-800, #3b135c);
-}
-
-.locations-loading {
-  align-items: center;
-  color: var(--rf-ink-soft, #4f4759);
-  display: flex;
-  gap: 0.6rem;
-  margin: 0;
-}
-
-.locations-spinner {
-  animation: locations-spin 0.8s linear infinite;
-  border: 2px solid var(--rf-lavender-200, #e2d5f3);
-  border-radius: 50%;
-  border-top-color: var(--rf-purple-700, #4d1979);
-  flex: none;
-  height: 1.1rem;
-  width: 1.1rem;
-}
-
-@keyframes locations-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .locations-spinner {
-    animation: none;
-  }
 }
 
 .visually-hidden {

@@ -13,7 +13,7 @@
 
 @if (loading)
 {
-    <p class="loading" role="status">Loading shift setup…</p>
+    <LoadingPlaceholder Label="Loading shift setup…" Lines="6" Heading="true" Card="true" />
 }
 else if (form.LoadError is { } loadError)
 {

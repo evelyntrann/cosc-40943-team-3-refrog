@@ -1,0 +1,168 @@
+@implements IDisposable
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+@* Phones: a top bar whose Menu button opens the same navigation below it (UI-responsive). *@
+<div class="topbar">
+    <a class="brand" href="/">ReFrog</a>
+    <button type="button" class="menu-button" aria-expanded="@(menuOpen ? "true" : "false")" aria-controls="site-nav"
+            @ref="menuButton" @onclick="ToggleMenu">
+        @if (menuOpen)
+        {
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            <span>Close</span>
+        }
+        else
+        {
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+            <span>Menu</span>
+        }
+    </button>
+</div>
+
+<nav id="site-nav" class="site-nav @(menuOpen ? "is-open" : null)" aria-label="Main" @onkeydown="OnKeyDownAsync">
+    <a class="brand brand-wide" href="/">ReFrog<span class="brand-tag">Move-out donations</span></a>
+
+    <p class="nav-heading" id="nav-event">Event</p>
+    <ul aria-labelledby="nav-event">
+        @NavItem("/", "Home", HomeIcon)
+        @NavItem("/locations", "Locations", PinIcon)
+        @NavItem("/get-app", "Get the app", PhoneIcon)
+    </ul>
+
+    <p class="nav-heading" id="nav-volunteer">Volunteer</p>
+    <ul aria-labelledby="nav-volunteer">
+        @NavItem("/volunteer/shifts", "Volunteer shifts", CalendarIcon)
+    </ul>
+
+    @if (session.IsAdministrator)
+    {
+        @* Shown to administrators only; the server still refuses anyone else (UC-ADM-manage-shifts, UC-ADM-view-dashboard). *@
+        <div class="admin-group">
+            <p class="nav-heading" id="nav-admin">Administration</p>
+            <ul aria-labelledby="nav-admin">
+                @NavItem("/admin/shifts", "Manage shifts", SlidersIcon)
+                @NavItem("/admin/dashboard", "Dashboard", ChartIcon)
+            </ul>
+        </div>
+    }
+
+    @if (session.State != NavSessionState.Loading)
+    {
+    <div class="nav-account">
+        @switch (session.State)
+        {
+            case NavSessionState.SignedIn:
+                <a class="account-link @(IsActive("/account") ? "active" : null)" href="/account" aria-current="@Current("/account")">
+                    <span class="avatar" aria-hidden="true">@Initial(session.Session!.Email)</span>
+                    <span class="account-text">
+                        <span class="account-label">Account</span>
+                        <span class="account-email">@session.Session!.Email</span>
+                    </span>
+                </a>
+                @if (session.IsAdministrator)
+                {
+                    <span class="role-badge">Administrator</span>
+                }
+                break;
+            case NavSessionState.SignedOut:
+                <a class="nav-button nav-button-primary" href="/sign-in" aria-current="@Current("/sign-in")">Sign in</a>
+                <a class="nav-button nav-button-secondary" href="/register" aria-current="@Current("/register")">Register</a>
+                break;
+            case NavSessionState.Unknown:
+                <a class="nav-button nav-button-primary" href="/sign-in" aria-current="@Current("/sign-in")">Sign in</a>
+                <a class="nav-button nav-button-secondary" href="/account" aria-current="@Current("/account")">Account</a>
+                break;
+        }
+    </div>
+    }
+</nav>
+
+@code {
+    private NavSession session = default!;
+    private ElementReference menuButton;
+    private bool menuOpen;
+
+    protected override async Task OnInitializedAsync()
+    {
+        session = new NavSession(Http);
+        Navigation.LocationChanged += OnLocationChanged;
+        await session.LoadAsync();
+    }
+
+    // Sign-in and sign-out move to another page without reloading the app, so every page change reads the session
+    // again; the menu closes so the new page is not covered.
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        menuOpen = false;
+        _ = InvokeAsync(async () =>
+        {
+            StateHasChanged();
+            await session.LoadAsync();
+            StateHasChanged();
+        });
+    }
+
+    private void ToggleMenu() => menuOpen = !menuOpen;
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && menuOpen)
+        {
+            menuOpen = false;
+            await menuButton.FocusAsync();
+        }
+    }
+
+    private string CurrentPath()
+    {
+        var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
+        var end = relative.IndexOfAny(['?', '#']);
+        return "/" + (end < 0 ? relative : relative[..end]).TrimEnd('/');
+    }
+
+    private bool IsActive(string path) => Current(path) is not null;
+
+    /// <summary>"page" on the link's own page, "true" on a page inside its section (for example a location's details).</summary>
+    private string? Current(string path)
+    {
+        var current = CurrentPath();
+        if (current == path)
+        {
+            return "page";
+        }
+
+        return path != "/" && current.StartsWith(path + "/", StringComparison.Ordinal) ? "true" : null;
+    }
+
+    private static string Initial(string email) =>
+        string.IsNullOrEmpty(email) ? "?" : email[..1].ToUpperInvariant();
+
+    private RenderFragment NavItem(string path, string label, RenderFragment icon) =>
+        @<li>
+            <a class="nav-link @(IsActive(path) ? "active" : null)" href="@path" aria-current="@Current(path)">
+                @icon
+                <span>@label</span>
+            </a>
+        </li>;
+
+    private static readonly RenderFragment HomeIcon =
+        @<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6" /></svg>;
+
+    private static readonly RenderFragment PinIcon =
+        @<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></svg>;
+
+    private static readonly RenderFragment PhoneIcon =
+        @<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18h2" /></svg>;
+
+    private static readonly RenderFragment CalendarIcon =
+        @<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4" /></svg>;
+
+    private static readonly RenderFragment SlidersIcon =
+        @<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>;
+
+    private static readonly RenderFragment ChartIcon =
+        @<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>;
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+}

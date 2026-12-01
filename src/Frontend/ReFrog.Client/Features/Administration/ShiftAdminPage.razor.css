@@ -28,10 +28,6 @@ h1 {
   max-width: 38rem;
 }
 
-.loading {
-  color: var(--rf-ink-soft, #4f4759);
-}
-
 .event-bar {
   align-items: center;
   background: var(--rf-lavender-100, #f1eafa);
@@ -312,6 +308,10 @@ h1 {
   background: var(--rf-lavender-50, #faf7fd);
 }
 
+.row:hover {
+  background: var(--rf-lavender-100, #f1eafa);
+}
+
 .row h3 {
   color: var(--rf-ink, #2a2433);
   font-size: 1rem;
@@ -572,5 +572,20 @@ select[disabled] {
   .form-actions,
   .change-panel > :not(.field-group) {
     grid-column: 1 / -1;
+  }
+}
+
+/* Laptops and desktops: date, times, and count on one row under the location. */
+@media (min-width: 90rem) {
+  .page-lead {
+    max-width: 48rem;
+  }
+
+  .create-form {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .shift-row {
+    grid-template-columns: auto minmax(0, 1fr) 14rem auto;
   }
 }

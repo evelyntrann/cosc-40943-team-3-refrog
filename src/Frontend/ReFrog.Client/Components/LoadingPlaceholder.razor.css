@@ -1,0 +1,52 @@
+.placeholder-card {
+  background: var(--rf-surface, #fff);
+  border: 1px solid var(--rf-lavender-200, #e2d5f3);
+  border-radius: var(--rf-radius-lg, 1.25rem);
+  box-shadow: var(--rf-shadow, 0 6px 20px rgba(46, 26, 71, 0.08));
+  padding: 1.25rem;
+}
+
+.placeholder-shapes {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.placeholder-line {
+  animation: placeholder-pulse 1.4s ease-in-out infinite;
+  background: linear-gradient(90deg, #ece4f6, #f6f1fb, #ece4f6);
+  background-size: 200% 100%;
+  border-radius: 0.5rem;
+  display: block;
+  height: 0.9rem;
+}
+
+.placeholder-heading {
+  height: 1.4rem;
+  width: 45%;
+}
+
+@keyframes placeholder-pulse {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .placeholder-line {
+    animation: none;
+  }
+}
+
+.visually-hidden {
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}

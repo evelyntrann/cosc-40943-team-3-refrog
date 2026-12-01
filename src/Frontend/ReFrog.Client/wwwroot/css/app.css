@@ -40,7 +40,28 @@ body {
   min-height: 100vh;
   color: var(--rf-ink);
   line-height: 1.55;
-  background: linear-gradient(var(--rf-lavender-50), var(--rf-mint-50));
+  /*
+   * Soft lavender and mint washes behind the white cards; decorative only. Page text on the darkest point keeps at
+   * least 4.5:1 contrast (UI-wcag-aa). Fixed, so long pages do not stretch them; phones that ignore "fixed" scroll them.
+   */
+  background-color: var(--rf-lavender-50);
+  background-image:
+    radial-gradient(
+      60rem 40rem at 0% 0%,
+      rgba(206, 184, 240, 0.45),
+      transparent 70%
+    ),
+    radial-gradient(
+      50rem 35rem at 100% 10%,
+      rgba(178, 226, 196, 0.45),
+      transparent 70%
+    ),
+    radial-gradient(
+      55rem 40rem at 60% 100%,
+      rgba(226, 213, 243, 0.55),
+      transparent 70%
+    );
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -55,9 +76,57 @@ h1:focus {
   outline: none;
 }
 
+/*
+ * Type grows with the screen instead of stepping at fixed widths: the reader's default size (16 px unless they changed
+ * it) up to about 1280 px wide, about 18 px on a 1700 px laptop, at most 19 px. Every rem-sized part scales with it;
+ * browser zoom and the reader's own text setting still apply, and the floor is their default size (WCAG 1.4.4).
+ * Media queries are unaffected: they measure in the browser's default size.
+ */
+html {
+  font-size: clamp(100%, 0.6rem + 0.5vw, 118.75%);
+}
+
 :focus-visible {
   outline: 3px solid var(--rf-purple-700);
   outline-offset: 2px;
+}
+
+/* Feedback when pointing at or pressing controls. */
+input:hover:not([disabled]),
+select:hover:not([disabled]) {
+  border-color: var(--rf-purple-700);
+}
+
+/* Motion only for readers who have not asked for less of it (WCAG 2.3.3). */
+@media (prefers-reduced-motion: no-preference) {
+  a,
+  button,
+  input,
+  select,
+  summary,
+  .rf-lift {
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease,
+      box-shadow 0.2s ease,
+      color 0.15s ease,
+      transform 0.2s ease;
+  }
+
+  button:not([disabled]):active,
+  .button:active,
+  .action:active,
+  .hero-action:active,
+  .nav-button:active {
+    transform: translateY(1px);
+  }
+
+  /* Cards that hold a page's actions rise a little under the pointer or keyboard focus. */
+  .rf-lift:hover,
+  .rf-lift:focus-within {
+    box-shadow: 0 12px 28px rgba(46, 26, 71, 0.12);
+    transform: translateY(-2px);
+  }
 }
 
 a,

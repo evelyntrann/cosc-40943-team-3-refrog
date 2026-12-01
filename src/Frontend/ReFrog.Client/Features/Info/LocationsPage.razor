@@ -9,7 +9,7 @@
 
 @if (view.Loading)
 {
-    <p role="status">Loading locations…</p>
+    <LoadingPlaceholder Label="Loading locations…" Lines="4" Heading="true" Card="true" />
 }
 else if (view.Unavailable)
 {
@@ -28,7 +28,7 @@ else
     <ul class="locations">
         @foreach (var location in view.Locations!)
         {
-            <li class="location-card">
+            <li class="location-card rf-lift">
                 <h2>@location.Name</h2>
                 <p class="address">@location.Address</p>
                 <LocationHoursTable Schedule="location.OperatingSchedule" />

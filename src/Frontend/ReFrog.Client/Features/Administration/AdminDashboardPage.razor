@@ -5,45 +5,86 @@
 
 <PageTitle>Event dashboard | ReFrog</PageTitle>
 
-<h1>Event dashboard</h1>
+<header class="page-head">
+    <p class="eyebrow">Administration</p>
+    <h1>Event dashboard</h1>
+</header>
 
 @if (view.Loading)
 {
-    <p role="status">Loading the dashboard…</p>
+    <LoadingPlaceholder Label="Loading the dashboard…" Lines="6" Heading="true" Card="true" />
 }
 else if (view.Error is { } error)
 {
-    <p class="form-alert" role="alert">@error.Message</p>
-    @if (error.Code == "AUTHENTICATION_REQUIRED")
-    {
-        <a href="/sign-in?returnPath=%2Fadmin%2Fdashboard">Sign in</a>
-    }
-    else if (error.Category == ApiErrorCategory.Unavailable)
-    {
-        <button type="button" @onclick="view.LoadAsync">Try again</button>
-    }
+    <div class="error-panel">
+        <p class="form-alert" role="alert">@error.Message</p>
+        @if (error.Code == "AUTHENTICATION_REQUIRED")
+        {
+            <a class="button button-primary" href="/sign-in?returnPath=%2Fadmin%2Fdashboard">Sign in</a>
+        }
+        else if (error.Category == ApiErrorCategory.Unavailable)
+        {
+            <button type="button" class="button button-primary" @onclick="view.LoadAsync">Try again</button>
+        }
+    </div>
 }
 else if (view.Summary is { } summary)
 {
-    @* Issue #136: donation and shopping counts are added when UC-DON-log-donation and UC-SHP-log-item-taken exist. *@
+    @* Issue #136: donation and shopping counts are added when UC-DON-log-donation and UC-SHP-log-item-taken exist.
+       This paragraph stays the only place that mentions them, with no figure (FR-DISPLAY-unavailable-data). *@
     <p class="intro">
         Volunteer coverage for each location of the current event. All times are Central time.
         Donation and shopping counts are not recorded in ReFrog yet.
     </p>
 
-    @if (summary.Locations.Count == 0)
+    @if (summary.Locations.Count > 0)
     {
-        <p>This event has no locations yet.</p>
+        @* Sums of the server's figures; the page decides nothing (DashboardView, §8.2.4). *@
+        <dl class="stats">
+            <div class="stat">
+                <dt>Locations</dt>
+                <dd>@summary.Locations.Count</dd>
+            </div>
+            <div class="stat">
+                <dt>Shifts</dt>
+                <dd>@summary.Locations.Sum(x => x.Shifts.Count)</dd>
+            </div>
+            <div class="stat">
+                <dt>Volunteers signed up</dt>
+                <dd>@summary.Locations.Sum(x => x.Coverage.HeldCount) <span class="stat-of">of @summary.Locations.Sum(x => x.Coverage.RequiredCount)</span></dd>
+            </div>
+            <div class="stat @(UnfilledShifts(summary) > 0 ? "stat-alert" : null)">
+                <dt>Unfilled shifts</dt>
+                <dd>@UnfilledShifts(summary)</dd>
+            </div>
+        </dl>
+
+        <p class="legend" aria-hidden="true">
+            <span><span class="swatch swatch-approved"></span>Approved</span>
+            <span><span class="swatch swatch-pending"></span>Awaiting approval</span>
+            <span><span class="swatch swatch-open"></span>Open</span>
+        </p>
     }
+    else
+    {
+        <p class="empty">This event has no locations yet.</p>
+    }
+
     <ul class="locations">
         @foreach (var location in summary.Locations)
         {
             <li class="@(location.HasUnfilledShifts ? "unfilled" : null)">
-                <h2>@location.Name @(location.Status == "CLOSED" ? "(closed)" : "")</h2>
-                @if (location.HasUnfilledShifts)
-                {
-                    <p class="flag">Unfilled shifts</p>
-                }
+                <div class="location-head">
+                    <h2>@location.Name @(location.Status == "CLOSED" ? "(closed)" : "")</h2>
+                    @if (location.HasUnfilledShifts)
+                    {
+                        <p class="flag">Unfilled shifts</p>
+                    }
+                    else if (location.Shifts.Count > 0)
+                    {
+                        <p class="covered">Covered</p>
+                    }
+                </div>
                 @if (!location.HasActivity)
                 {
                     <p class="hint">No activity yet.</p>
@@ -54,17 +95,29 @@ else if (view.Summary is { } summary)
                 }
                 else
                 {
-                    <p>@DashboardView.Describe(location.Coverage).</p>
+                    <div class="coverage">
+                        <span class="bar" aria-hidden="true">
+                            <span class="bar-approved" style="width: @Percent(location.Coverage.ActiveCount, location.Coverage.RequiredCount)%"></span>
+                            <span class="bar-pending" style="width: @Percent(location.Coverage.PendingCount, location.Coverage.RequiredCount)%"></span>
+                        </span>
+                        <p class="coverage-text">@DashboardView.Describe(location.Coverage).</p>
+                    </div>
                     <ul class="shifts">
                         @foreach (var shift in location.Shifts)
                         {
-                            <li>
-                                <span class="when">@DashboardView.When(shift)</span>
-                                @if (shift.Unfilled)
-                                {
-                                    <span class="flag">Unfilled</span>
-                                }
-                                <span>@DashboardView.Describe(shift.Coverage)</span>
+                            <li class="@(shift.Unfilled ? "shift-unfilled" : null)">
+                                <span class="shift-top">
+                                    <span class="when">@DashboardView.When(shift)</span>
+                                    @if (shift.Unfilled)
+                                    {
+                                        <span class="flag">Unfilled</span>
+                                    }
+                                </span>
+                                <span class="bar bar-small" aria-hidden="true">
+                                    <span class="bar-approved" style="width: @Percent(shift.Coverage.ActiveCount, shift.Coverage.RequiredCount)%"></span>
+                                    <span class="bar-pending" style="width: @Percent(shift.Coverage.PendingCount, shift.Coverage.RequiredCount)%"></span>
+                                </span>
+                                <span class="shift-text">@DashboardView.Describe(shift.Coverage)</span>
                             </li>
                         }
                     </ul>
@@ -82,4 +135,11 @@ else if (view.Summary is { } summary)
         view = new DashboardView(Http);
         await view.LoadAsync();
     }
+
+    private static int UnfilledShifts(DashboardResponse summary) =>
+        summary.Locations.Sum(x => x.Shifts.Count(shift => shift.Unfilled));
+
+    // Width of a decorative bar segment; the figures themselves are in the text beside it.
+    private static string Percent(int part, int whole) =>
+        (whole <= 0 ? 0 : Math.Min(100, part * 100 / whole)).ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
