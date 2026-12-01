@@ -492,6 +492,59 @@ public sealed class ShiftAdminPageTests
         cut.WaitForAssertion(() => StringAssert.Contains(Text(ListedShift(cut, "King Family Commons")), expected));
     }
 
+    // Presentation (#167), main step 2: the summary and tags only restate what the page loaded.
+    [TestMethod]
+    public async Task TheSummaryAndTagsRestateTheLoadedDefaultsAndShifts()
+    {
+        var options = OptionsFor(new DateOnly(2027, 5, 3), new DateOnly(2027, 5, 8));
+        options = options with { Locations = [options.Locations[0], options.Locations[1] with { DefaultRequiredCount = null }] };
+        using var context = new BunitContext();
+        var cut = await LoadedAsync(context, new ScriptedServer { OptionsReply = options });
+
+        var stats = cut.FindAll(".stat").Select(Text).ToList();
+        CollectionAssert.AreEqual(new List<string> { "Locations 2", "Defaults set 1 of 2", "Shifts 1", "Spots filled 2 of 3" }, stats);
+        Assert.AreEqual("3 per shift", Text(LocationItem(cut, "King Family Commons").QuerySelector(".chip")!));
+        Assert.AreEqual("Not set", Text(LocationItem(cut, "Mary Couts Burnett Library").QuerySelector(".chip")!));
+        Assert.AreEqual("Not set", cut.Find($"#default-{Library}").GetAttribute("placeholder"));
+
+        var row = ListedShift(cut, "King Family Commons");
+        Assert.AreEqual("Needs 1 more", Text(row.QuerySelector(".chip")!));
+        Assert.AreEqual("May 3 Mon", Text(row.QuerySelector(".cal")!), "the tile shows the Central-time date");
+        Assert.AreEqual("Shifts", Text(cut.Find("#shifts-heading")).Replace(" 1", string.Empty, StringComparison.Ordinal));
+        Assert.AreEqual("true", cut.Find("#shifts-heading .count-pill").GetAttribute("aria-hidden"), "the count is not part of the section's name");
+    }
+
+    // Presentation (#167): a shift whose sign-ups reach its count is tagged full.
+    [TestMethod]
+    public async Task AShiftWithEverySpotTakenIsTaggedFull()
+    {
+        var server = new ScriptedServer()
+            .Reply(ScriptedServer.List, HttpStatusCode.OK, ApiResponse.Success(new ShiftListResponse([Held with { HeldCount = 3 }])));
+        using var context = new BunitContext();
+        var cut = await LoadedAsync(context, server);
+
+        Assert.AreEqual("Full", Text(ListedShift(cut, "King Family Commons").QuerySelector(".chip")!));
+    }
+
+    // Presentation (#167), steps 3-4: choosing a location shows its hours and default; the date picker is limited to
+    // the event, while the server's check still decides (§8.2.5).
+    [TestMethod]
+    public async Task ChoosingALocationShowsItsHoursAndDefaultAndTheDateIsLimitedToTheEvent()
+    {
+        using var context = new BunitContext();
+        var cut = await LoadedAsync(context, new ScriptedServer());
+        Assert.IsEmpty(cut.FindAll(".choice-info"), "nothing to show before a location is chosen");
+        Assert.AreEqual("2027-05-03", cut.Find("#shift-date").GetAttribute("min"));
+        Assert.AreEqual("2027-05-08", cut.Find("#shift-date").GetAttribute("max"));
+
+        await EnterAsync(cut, "#shift-location", Commons.ToString());
+
+        var info = Text(cut.Find(".choice-info"));
+        StringAssert.Contains(info, "Monday 2:00 p.m. to 8:00 p.m.");
+        StringAssert.Contains(info, "3 per shift");
+        Assert.AreEqual("Default: 3", cut.Find("#shift-count").GetAttribute("placeholder"));
+    }
+
     private static IRenderedComponent<ShiftAdminPage> Render(BunitContext context, ScriptedServer server)
     {
         context.Services.AddSingleton(server.Client());
