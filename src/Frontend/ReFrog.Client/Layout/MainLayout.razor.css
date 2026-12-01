@@ -1,60 +1,45 @@
-.site-header {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: saturate(1.4) blur(8px);
-  border-bottom: 1px solid var(--rf-lavender-200);
-}
-
-.site-header-inner,
-main {
-  margin: 0 auto;
-  max-width: 48rem;
-}
-
-/* Wraps instead of scrolling sideways at 320 CSS pixels (UI-responsive). */
-.site-header-inner {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  justify-content: space-between;
-  padding: 0.6rem 1rem;
-}
-
-.brand {
-  color: var(--rf-purple-700);
-  font-size: 1.3rem;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  text-decoration: none;
-}
-
-.brand:hover {
-  color: var(--rf-purple-900);
-}
-
-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-}
-
-nav a {
-  border-radius: 999px;
-  color: var(--rf-purple-700);
-  font-size: 0.92rem;
+/* Hidden until it receives keyboard focus. */
+.skip-link {
+  background: var(--rf-purple-700, #4d1979);
+  border: 0;
+  border-radius: 0.6rem;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
   font-weight: 600;
-  padding: 0.45rem 0.8rem;
-  text-decoration: none;
+  left: 0.75rem;
+  padding: 0.6rem 1rem;
+  position: absolute;
+  top: -4rem;
+  z-index: 100;
 }
 
-nav a:hover {
-  background: var(--rf-lavender-100);
-  color: var(--rf-purple-900);
+.skip-link:focus {
+  top: 0.75rem;
 }
 
-main {
+.shell {
+  min-height: 100vh;
+}
+
+/* Focused only by the skip control; the page's own h1 is focused on navigation (App.razor). */
+main:focus {
+  outline: none;
+}
+
+.content {
+  margin: 0 auto;
+  max-width: 52rem;
   padding: 1.25rem 1rem 3rem;
+}
+
+@media (min-width: 60rem) {
+  .shell {
+    display: grid;
+    grid-template-columns: 16rem minmax(0, 1fr);
+  }
+
+  .content {
+    padding: 2rem 2.5rem 4rem;
+  }
 }

@@ -1,18 +1,20 @@
 @inherits LayoutComponentBase
 
-<header class="site-header">
-    <div class="site-header-inner">
-        <a class="brand" href="/">ReFrog</a>
-        <nav aria-label="Account">
-            <a href="/locations">Locations</a>
-            <a href="/get-app">Get the App</a>
-            <a href="/volunteer/shifts">Volunteer shifts</a>
-            <a href="/sign-in">Sign in</a>
-            <a href="/account">Account</a>
-        </nav>
-    </div>
-</header>
+@* Lets keyboard users go past the navigation (WCAG 2.4.1). A button, not a "#" link, because the app's base href
+   would turn a fragment link into a trip to the home page. *@
+<button type="button" class="skip-link" @onclick="SkipToContentAsync">Skip to main content</button>
 
-<main>
-    @Body
-</main>
+<div class="shell">
+    <SiteNav />
+    <main id="main-content" tabindex="-1" @ref="main">
+        <div class="content">
+            @Body
+        </div>
+    </main>
+</div>
+
+@code {
+    private ElementReference main;
+
+    private async Task SkipToContentAsync() => await main.FocusAsync();
+}
