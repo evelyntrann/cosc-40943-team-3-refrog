@@ -1,0 +1,77 @@
+@page "/participate"
+@inject HttpClient Http
+
+<PageTitle>How to participate · ReFrog</PageTitle>
+<h1>How to participate</h1>
+<p>Choose how you would like to take part in ReFrog.</p>
+
+<fieldset class="role-choices">
+    <legend>Participation role</legend>
+    @foreach (var choice in Choices)
+    {
+        <label>
+            <input type="radio" name="participation-role" value="@choice.Role"
+                   checked="@(view.SelectedRole == choice.Role)"
+                   @onchange="() => view.LoadAsync(choice.Role)" />
+            <span>@choice.Label</span>
+        </label>
+    }
+</fieldset>
+
+<div aria-live="polite" aria-busy="@(view.Loading ? "true" : "false")">
+    @if (view.Loading)
+    {
+        <p role="status">Loading participation guide…</p>
+    }
+    else if (view.Unavailable)
+    {
+        <div class="notice notice-error">
+            <p role="alert">Participation guidance could not be loaded. Check your connection and try again.</p>
+            <button type="button" class="action action-primary" @onclick="() => view.LoadAsync(view.SelectedRole)">Retry</button>
+        </div>
+    }
+    else if (view.Response is { HasActiveEvent: false })
+    {
+        <p class="notice notice-pending">Participation guides will be available when an event is active.</p>
+    }
+    else if (view.Response?.Guide is not { } guide)
+    {
+        <p class="notice notice-pending">This guide isn’t available yet.</p>
+    }
+    else
+    {
+        <article class="role-guide">
+            <h2>@guide.Title</h2>
+            <p>@guide.SummaryText</p>
+            <ol>
+                @foreach (var step in guide.InstructionalSteps)
+                {
+                    <li><h3>@step.Title</h3><p>@step.Body</p></li>
+                }
+            </ol>
+            <h3>Participation rules</h3>
+            <p>@guide.RulesSummary</p>
+            @if (guide.Faqs.Count > 0)
+            {
+                <h3>Frequently asked questions</h3>
+                @foreach (var faq in guide.Faqs)
+                {
+                    <details @key="faq.Question"><summary>@faq.Question</summary><p>@faq.Answer</p></details>
+                }
+            }
+            <p><a href="/locations">View locations and hours</a></p>
+        </article>
+    }
+</div>
+
+@code {
+    private RoleGuidesView view = default!;
+    private static readonly (string Role, string Label)[] Choices =
+        [("DONOR", "For Donors"), ("SHOPPER", "For Shoppers"), ("VOLUNTEER", "For Volunteers")];
+
+    protected override async Task OnInitializedAsync()
+    {
+        view = new RoleGuidesView(Http);
+        await view.LoadAsync("DONOR");
+    }
+}

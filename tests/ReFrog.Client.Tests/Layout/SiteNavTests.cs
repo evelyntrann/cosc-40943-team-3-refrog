@@ -28,7 +28,7 @@ public sealed class SiteNavTests
         var cut = Render(context, server);
 
         cut.WaitForAssertion(() => Assert.IsNotNull(Link(cut, "Sign in")));
-        CollectionAssert.AreEqual(new List<string> { "/", "/locations", "/get-app", "/volunteer/shifts" }, MainHrefs(cut));
+        CollectionAssert.AreEqual(new List<string> { "/", "/locations", "/participate", "/get-app", "/volunteer/shifts" }, MainHrefs(cut));
         Assert.AreEqual("/register", Link(cut, "Register")!.GetAttribute("href"));
         Assert.IsNull(Link(cut, "Account"));
         Assert.IsEmpty(cut.FindAll(".admin-group"));
@@ -84,7 +84,7 @@ public sealed class SiteNavTests
 
         Assert.IsEmpty(cut.FindAll(".nav-account"), "no Sign in or Account before the answer");
         Assert.IsEmpty(cut.FindAll(".admin-group"));
-        Assert.HasCount(4, MainHrefs(cut), "public links do not wait for the session");
+        Assert.HasCount(5, MainHrefs(cut), "public links do not wait for the session");
 
         reply.SetResult(SessionServer.Json(HttpStatusCode.OK, ApiResponse.Success(Administrator)));
 
