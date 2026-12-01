@@ -1,0 +1,187 @@
+/* Same card and table look as Event information (EventInfoPanel.razor.css). */
+.locations-card {
+  background: var(--rf-surface, #fff);
+  border: 1px solid var(--rf-lavender-200, #e2d5f3);
+  border-radius: var(--rf-radius-lg, 1.25rem);
+  box-shadow: var(--rf-shadow, 0 6px 20px rgba(46, 26, 71, 0.08));
+  margin-top: 1.5rem;
+  padding: 1.25rem;
+}
+
+.locations-head {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.locations-head h2 {
+  font-size: 1.35rem;
+  margin: 0;
+}
+
+.all-link {
+  color: var(--rf-purple-700, #4d1979);
+  font-weight: 600;
+}
+
+.locations-table {
+  border: 1px solid var(--rf-lavender-200, #e2d5f3);
+  border-collapse: separate;
+  border-radius: var(--rf-radius, 0.75rem);
+  border-spacing: 0;
+  overflow: hidden;
+  width: 100%;
+}
+
+.locations-table th,
+.locations-table td {
+  padding: 0.75rem 0.85rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.locations-table thead th {
+  background: var(--rf-lavender-100, #f1eafa);
+  color: var(--rf-purple-700, #4d1979);
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.locations-table tbody th,
+.locations-table tbody td {
+  border-top: 1px solid var(--rf-lavender-200, #e2d5f3);
+  color: var(--rf-ink, #2a2433);
+  overflow-wrap: anywhere;
+}
+
+.locations-table tbody tr:nth-child(even) th,
+.locations-table tbody tr:nth-child(even) td {
+  background: var(--rf-lavender-50, #faf7fd);
+}
+
+.locations-table tbody th {
+  font-weight: 400;
+  width: 42%;
+}
+
+.location-name {
+  color: var(--rf-purple-700, #4d1979);
+  display: block;
+  font-weight: 700;
+}
+
+.location-address {
+  color: var(--rf-ink-soft, #4f4759);
+  display: block;
+  font-size: 0.85rem;
+  margin-top: 0.15rem;
+}
+
+.location-map {
+  background: var(--rf-mint-100, #e3f4e8);
+  border: 1px solid var(--rf-mint-200, #c9e9d3);
+  border-radius: 999px;
+  color: var(--rf-green-800, #2f6b45);
+  display: inline-block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-top: 0.4rem;
+  padding: 0.15rem 0.65rem;
+  text-decoration: none;
+}
+
+.location-map:hover {
+  background: var(--rf-mint-200, #c9e9d3);
+  color: var(--rf-green-800, #2f6b45);
+}
+
+.locations-notice {
+  border-radius: var(--rf-radius, 0.75rem);
+  padding: 0.9rem 1rem;
+}
+
+.locations-notice p {
+  margin: 0;
+}
+
+.locations-notice-pending {
+  background: var(--rf-mint-100, #e3f4e8);
+  border: 1px solid var(--rf-mint-200, #c9e9d3);
+  color: var(--rf-green-800, #2f6b45);
+}
+
+.locations-notice-error {
+  background: var(--rf-error-bg, #fdecef);
+  border: 1px solid var(--rf-error-border, #f3c1c9);
+  color: var(--rf-error-ink, #8a1c2b);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.locations-retry {
+  background: var(--rf-purple-700, #4d1979);
+  border: none;
+  border-radius: 999px;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  min-height: 2.75rem;
+  padding: 0.55rem 1.25rem;
+}
+
+.locations-retry:hover {
+  background: var(--rf-purple-800, #3b135c);
+}
+
+.locations-loading {
+  align-items: center;
+  color: var(--rf-ink-soft, #4f4759);
+  display: flex;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.locations-spinner {
+  animation: locations-spin 0.8s linear infinite;
+  border: 2px solid var(--rf-lavender-200, #e2d5f3);
+  border-radius: 50%;
+  border-top-color: var(--rf-purple-700, #4d1979);
+  flex: none;
+  height: 1.1rem;
+  width: 1.1rem;
+}
+
+@keyframes locations-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .locations-spinner {
+    animation: none;
+  }
+}
+
+.visually-hidden {
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+@media (min-width: 36rem) {
+  .locations-card {
+    padding: 1.75rem;
+  }
+}
