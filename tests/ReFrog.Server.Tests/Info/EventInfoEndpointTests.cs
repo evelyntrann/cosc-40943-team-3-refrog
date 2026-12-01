@@ -144,11 +144,23 @@ public sealed class EventInfoEndpointTests
     private sealed class NoEventStore : IEventInfoStore
     {
         public Task<EventInfo?> FindActiveEventAsync(CancellationToken cancellationToken) => Task.FromResult<EventInfo?>(null);
+
+        public Task<IReadOnlyList<LocationInfo>> ListActiveEventLocationsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<LocationInfo>>([]);
+
+        public Task<LocationInfo?> FindActiveEventLocationAsync(Guid locationId, CancellationToken cancellationToken) =>
+            Task.FromResult<LocationInfo?>(null);
     }
 
     private sealed class FailingStore : IEventInfoStore
     {
         public Task<EventInfo?> FindActiveEventAsync(CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Simulated store failure.");
+
+        public Task<IReadOnlyList<LocationInfo>> ListActiveEventLocationsAsync(CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Simulated store failure.");
+
+        public Task<LocationInfo?> FindActiveEventLocationAsync(Guid locationId, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Simulated store failure.");
     }
 

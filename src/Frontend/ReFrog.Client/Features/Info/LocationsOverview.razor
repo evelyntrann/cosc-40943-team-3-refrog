@@ -1,0 +1,71 @@
+@using ReFrog.Contracts.Info
+@inject HttpClient Http
+
+@* The home page's donation-location summary (SRS UI-public-info; UC-INF-view-locations steps 2–3). The server
+   decides which sites are listed; each row links to its detail page (step 4). *@
+<section class="locations-card" aria-labelledby="locations-heading">
+    <div class="locations-head">
+        <h2 id="locations-heading">Donation locations</h2>
+        <a class="all-link" href="locations">See all locations</a>
+    </div>
+
+    @if (view.Loading)
+    {
+        <p class="locations-loading" role="status"><span class="locations-spinner" aria-hidden="true"></span>Loading locations…</p>
+    }
+    else if (view.Unavailable)
+    {
+        <div class="locations-notice locations-notice-error">
+            <p role="alert">Locations could not be loaded. Check your connection and try again.</p>
+            <button type="button" class="locations-retry" @onclick="view.LoadAsync">Try again</button>
+        </div>
+    }
+    else if (view.IsEmpty)
+    {
+        @* UC-INF-view-locations extension 2a1. *@
+        <div class="locations-notice locations-notice-pending">
+            <p>Location assignments for the current event are being finalized. Check back soon.</p>
+        </div>
+    }
+    else
+    {
+        <table class="locations-table">
+            <thead>
+                <tr>
+                    <th scope="col">Location</th>
+                    <th scope="col">Open days</th>
+                    <th scope="col">Hours</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var location in view.Locations!)
+                {
+                    <tr>
+                        <th scope="row">
+                            <a class="location-name" href="locations/@location.LocationId">@location.Name</a>
+                            <span class="location-address">@location.Address</span>
+                            @if (location.MapUrl is { } mapUrl)
+                            {
+                                <a class="location-map" href="@mapUrl" target="_blank" rel="noopener noreferrer">
+                                    Open in Maps<span class="visually-hidden"> for @location.Name (opens in a new tab)</span>
+                                </a>
+                            }
+                        </th>
+                        <td>@LocationsView.DescribeDays(location.OperatingSchedule)</td>
+                        <td>@LocationsView.DescribeHours(location.OperatingSchedule)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+@code {
+    private LocationsView view = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        view = new LocationsView(Http);
+        await view.LoadAsync();
+    }
+}
