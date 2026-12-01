@@ -574,3 +574,18 @@ select[disabled] {
     grid-column: 1 / -1;
   }
 }
+
+/* Laptops and desktops: date, times, and count on one row under the location. */
+@media (min-width: 90rem) {
+  .page-lead {
+    max-width: 48rem;
+  }
+
+  .create-form {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .shift-row {
+    grid-template-columns: auto minmax(0, 1fr) 14rem auto;
+  }
+}

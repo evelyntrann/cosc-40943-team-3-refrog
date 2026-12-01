@@ -40,6 +40,19 @@ main:focus {
   }
 
   .content {
+    max-width: 68rem;
     padding: 2rem 2.5rem 4rem;
+  }
+}
+
+/* Laptops and desktops: use the width instead of leaving wide empty margins. */
+@media (min-width: 90rem) {
+  .shell {
+    grid-template-columns: 17rem minmax(0, 1fr);
+  }
+
+  .content {
+    max-width: 78rem;
+    padding: 2.5rem 3rem 4rem;
   }
 }
