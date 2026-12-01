@@ -1,21 +1,74 @@
+/*
+ * App palette: pastel purple and green. Every text color here keeps at least 4.5:1 contrast on the
+ * backgrounds it is used with (UI-wcag-aa). Colors only; no logos or marks (UI-branding).
+ */
+:root {
+  color-scheme: light;
+  --rf-purple-900: #2e1a47;
+  --rf-purple-800: #3b135c;
+  --rf-purple-700: #4d1979;
+  --rf-lavender-50: #faf7fd;
+  --rf-lavender-100: #f1eafa;
+  --rf-lavender-200: #e2d5f3;
+  --rf-mint-50: #f3faf5;
+  --rf-mint-100: #e3f4e8;
+  --rf-mint-200: #c9e9d3;
+  --rf-green-800: #2f6b45;
+  --rf-ink: #2a2433;
+  --rf-ink-soft: #4f4759;
+  --rf-surface: #ffffff;
+  --rf-error-bg: #fdecef;
+  --rf-error-border: #f3c1c9;
+  --rf-error-ink: #8a1c2b;
+  --rf-radius: 0.75rem;
+  --rf-radius-lg: 1.25rem;
+  --rf-shadow: 0 6px 20px rgba(46, 26, 71, 0.08);
+}
+
 html,
 body {
-  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--rf-ink);
+  line-height: 1.55;
+  background: linear-gradient(var(--rf-lavender-50), var(--rf-mint-50));
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  color: var(--rf-purple-900);
+  line-height: 1.25;
 }
 
 h1:focus {
   outline: none;
 }
 
+:focus-visible {
+  outline: 3px solid var(--rf-purple-700);
+  outline-offset: 2px;
+}
+
 a,
 .btn-link {
-  color: #0071c1;
+  color: var(--rf-purple-700);
+  text-underline-offset: 0.15em;
+}
+
+a:hover {
+  color: var(--rf-purple-900);
 }
 
 .btn-primary {
   color: #fff;
-  background-color: #1b6ec2;
-  border-color: #1861ac;
+  background-color: var(--rf-purple-700);
+  border-color: var(--rf-purple-800);
 }
 
 .btn:focus,
@@ -25,7 +78,7 @@ a,
 .form-check-input:focus {
   box-shadow:
     0 0 0 0.1rem white,
-    0 0 0 0.25rem #258cfb;
+    0 0 0 0.25rem var(--rf-purple-700);
 }
 
 .content {
@@ -96,7 +149,7 @@ a,
 }
 
 .loading-progress circle:last-child {
-  stroke: #1b6ec2;
+  stroke: var(--rf-purple-700);
   stroke-dasharray: calc(3.141 * var(--blazor-load-percentage, 0%) * 0.8), 500%;
   transition: stroke-dasharray 0.05s ease-in-out;
 }
@@ -125,14 +178,4 @@ code {
 .form-floating > .form-control-plaintext:focus::placeholder,
 .form-floating > .form-control:focus::placeholder {
   text-align: start;
-}
-
-/* Keep the organizers' line breaks in the overview text (UC-INF-view-event-info). */
-.event-overview {
-  white-space: pre-line;
-}
-
-section[aria-labelledby="event-info-heading"] img {
-  max-width: 100%;
-  height: auto;
 }

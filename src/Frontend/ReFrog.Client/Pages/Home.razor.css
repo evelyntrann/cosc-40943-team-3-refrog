@@ -1,0 +1,79 @@
+.hero {
+  /* Lavender to mint: --rf-lavender-100, --rf-lavender-50, --rf-mint-100. */
+  background: linear-gradient(135deg, #f1eafa, #faf7fd 50%, #e3f4e8);
+  border: 1px solid var(--rf-lavender-200);
+  border-radius: var(--rf-radius-lg);
+  margin: 0.25rem 0 1.5rem;
+  overflow: hidden;
+  padding: 2rem 1.25rem;
+  position: relative;
+}
+
+/* Decorative pastel shapes; the text stays above them. */
+.hero::before,
+.hero::after {
+  border-radius: 50%;
+  content: "";
+  position: absolute;
+}
+
+.hero::before {
+  background: var(--rf-mint-200);
+  height: 12rem;
+  opacity: 0.55;
+  right: -3.5rem;
+  top: -4.5rem;
+  width: 12rem;
+}
+
+.hero::after {
+  background: var(--rf-lavender-200);
+  bottom: -3.5rem;
+  height: 8rem;
+  opacity: 0.7;
+  right: 5rem;
+  width: 8rem;
+}
+
+.hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+.hero h1 {
+  font-size: clamp(2rem, 7vw, 2.75rem);
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.hero-lead {
+  color: var(--rf-ink-soft);
+  font-size: 1.1rem;
+  margin: 0.5rem 0 1.25rem;
+  max-width: 32rem;
+}
+
+.hero-action {
+  align-items: center;
+  /* Fallbacks keep the white label readable even if the shared stylesheet is stale or missing. */
+  background: var(--rf-purple-700, #4d1979);
+  border-radius: 999px;
+  box-shadow: 0 4px 14px rgba(77, 25, 121, 0.22);
+  color: #fff;
+  display: inline-flex;
+  font-weight: 600;
+  min-height: 2.75rem;
+  padding: 0.6rem 1.35rem;
+  text-decoration: none;
+}
+
+.hero-action:hover {
+  background: var(--rf-purple-800, #3b135c);
+  color: #fff;
+}
+
+@media (min-width: 36rem) {
+  .hero {
+    padding: 2.5rem 2rem;
+  }
+}
