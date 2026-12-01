@@ -53,7 +53,7 @@ jobs:
           REFROG_TEST_SQL: "Server=127.0.0.1,1433;User Id=sa;Password=Password123!;TrustServerCertificate=True"
 
   web:
-    name: Web Assets (CSS & browser interop)
+    name: Web Assets (CSS)
     runs-on: ubuntu-latest
 
     steps:
