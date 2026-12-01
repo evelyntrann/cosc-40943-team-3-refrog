@@ -53,7 +53,7 @@ jobs:
           REFROG_TEST_SQL: "Server=127.0.0.1,1433;User Id=sa;Password=Password123!;TrustServerCertificate=True"
 
   web:
-    name: Web Assets (CSS)
+    name: Web Assets (CSS & browser interop)
     runs-on: ubuntu-latest
 
     steps:
@@ -64,6 +64,9 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
+
+      - name: Test installation browser adapter
+        run: node --test tests/ReFrog.Client.Tests/Info/pwa-install.test.mjs
 
       - name: Check CSS formatting
         run: npx --yes prettier --check "src/**/*.css"
