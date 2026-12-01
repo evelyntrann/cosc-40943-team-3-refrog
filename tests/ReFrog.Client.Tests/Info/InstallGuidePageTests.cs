@@ -215,6 +215,27 @@ public sealed class InstallGuidePageTests
     }
 
     [TestMethod]
+    [DataRow("DISMISSED")]
+    [DataRow("FAILED")]
+    public async Task FinishingAnEarlierPromptPreservesANewerAvailablePrompt(string result)
+    {
+        using var context = new BunitContext();
+        var bridge = new BrowserBridge(new("ANDROID", "CHROME", IsPromptAvailable: true))
+        {
+            PendingPrompt = new(TaskCreationOptions.RunContinuationsAsynchronously)
+        };
+        var cut = Render(context, bridge);
+        var click = cut.Find(".install-action").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.AreEqual(1, bridge.PromptCalls));
+        await bridge.PublishAsync(new("ANDROID", "CHROME", IsPromptAvailable: true));
+        bridge.PendingPrompt.SetResult(result);
+        await click;
+        Assert.HasCount(1, cut.FindAll(".install-action"));
+        Assert.IsFalse(cut.Find(".install-action").HasAttribute("disabled"));
+        Assert.IsEmpty(cut.FindAll(".installed"));
+    }
+
+    [TestMethod]
     public async Task DisposingPageRemovesBrowserSubscription()
     {
         var context = new BunitContext();
@@ -243,7 +264,11 @@ public sealed class InstallGuidePageTests
         public bool SubscriptionAttempted { get; private set; }
         private InstallGuidePage? page;
 
-        public Task PublishAsync(InstallEnvironment state) => page!.InstallStateChanged(state);
+        public Task PublishAsync(InstallEnvironment state)
+        {
+            snapshot = state;
+            return page!.InstallStateChanged(state);
+        }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
             InvokeAsync<TValue>(identifier, CancellationToken.None, args);
@@ -266,6 +291,7 @@ public sealed class InstallGuidePageTests
                     break;
                 case "refrogInstall.triggerNativePrompt":
                     PromptCalls++;
+                    snapshot = snapshot with { IsPromptAvailable = false };
                     if (FailurePhase == "prompt") throw new JSException("private browser detail");
                     if (PendingPrompt is not null) return new(PendingResult<TValue>());
                     result = Result;

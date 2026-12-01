@@ -90,10 +90,15 @@ public partial class InstallGuidePage : IAsyncDisposable
             }
             else if (!environment.IsInstalled)
             {
-                environment = environment with { IsPromptAvailable = false };
-                statusMessage = result == "DISMISSED"
-                    ? "Installation was cancelled. You can keep using ReFrog here or follow the manual steps."
-                    : "Installation couldn't be opened. Follow the manual steps or keep using ReFrog in your browser.";
+                var snapshot = await JS.InvokeAsync<InstallEnvironment>("refrogInstall.getSnapshot");
+                if (disposed) return;
+                ApplySnapshot(snapshot);
+                if (!environment.IsInstalled)
+                {
+                    statusMessage = result == "DISMISSED"
+                        ? "Installation was cancelled. You can keep using ReFrog here or follow the manual steps."
+                        : "Installation couldn't be opened. Follow the manual steps or keep using ReFrog in your browser.";
+                }
                 if (result == "FAILED") LogPromptFailed(Logger);
             }
         }

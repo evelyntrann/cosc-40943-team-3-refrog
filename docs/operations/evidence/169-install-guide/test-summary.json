@@ -1,0 +1,43 @@
+﻿{
+    "useCase":  "UC-INF-view-install-guide",
+    "sourceBase":  "c8649c9",
+    "snapshot":  "source base plus prompt-race and traceability/CI fixes",
+    "environment":  "Existing Linux .NET SDK 10 Docker image; disposable SQL Server 2022 container; local Mailpit 1.33.1",
+    "results":  [
+                    {
+                        "file":  "sql-mailpit_net10.0_20261201173128.trx",
+                        "total":  199,
+                        "passed":  199,
+                        "failed":  0,
+                        "skipped":  0,
+                        "mailpitTestPassed":  false
+                    },
+                    {
+                        "file":  "sql-mailpit_net10.0_20261201173431.trx",
+                        "total":  318,
+                        "passed":  318,
+                        "failed":  0,
+                        "skipped":  0,
+                        "mailpitTestPassed":  true
+                    }
+                ],
+    "sourceHashes":  [
+                         {
+                             "path":  "src/Frontend/ReFrog.Client/Features/Info/InstallGuidePage.razor.cs",
+                             "sha256":  "029ed1fc405a16fa4b9ac2296d5796469ca273c5d1312a61844bc3c70004f8c7"
+                         },
+                         {
+                             "path":  "tests/ReFrog.Client.Tests/Info/InstallGuidePageTests.cs",
+                             "sha256":  "3b1afdf74a0fd034e1bcb6514b9a6c5ce11d901571e72a5512068939d1c877b3"
+                         },
+                         {
+                             "path":  "src/Frontend/ReFrog.Client/wwwroot/js/pwa-install.js",
+                             "sha256":  "9ec1a1d0ce8c72ce64d5cbda137962c25cc2221b5a2345fbf096b290fdb6b5a6"
+                         }
+                     ],
+    "remaining":  [
+                      "Real iPhone/iPad installation through reachable HTTPS test URL",
+                      "Screen-reader announcements",
+                      "Approved branding"
+                  ]
+}
