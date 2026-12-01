@@ -1,0 +1,67 @@
+@page "/locations"
+@using ReFrog.Contracts.Info
+@inject HttpClient Http
+
+<PageTitle>Donation locations · ReFrog</PageTitle>
+
+<h1>Donation locations</h1>
+<p class="intro">Where each ReFrog site is, and when it is open.</p>
+
+@if (view.Loading)
+{
+    <p role="status">Loading locations…</p>
+}
+else if (view.Unavailable)
+{
+    <div class="notice notice-error">
+        <p role="alert">Locations could not be loaded. Check your connection and try again.</p>
+        <button type="button" class="action action-primary" @onclick="view.LoadAsync">Try again</button>
+    </div>
+}
+else if (view.IsEmpty)
+{
+    @* UC-INF-view-locations extension 2a1. *@
+    <p class="notice notice-pending">Location assignments for the current event are being finalized. Check back soon.</p>
+}
+else
+{
+    <ul class="locations">
+        @foreach (var location in view.Locations!)
+        {
+            <li class="location-card">
+                <h2>@location.Name</h2>
+                <p class="address">@location.Address</p>
+                <LocationHoursTable Schedule="location.OperatingSchedule" />
+                <div class="actions">
+                    @if (location.MapUrl is { } mapUrl)
+                    {
+                        @* Extension 3a: the device's map app or a new tab opens the universal link. *@
+                        <a class="action action-primary map-link" href="@mapUrl" target="_blank" rel="noopener noreferrer">
+                            Open in Maps<span class="visually-hidden"> for @location.Name (opens in a new tab)</span>
+                        </a>
+                    }
+                    <a class="action action-secondary details-link" href="locations/@location.LocationId">
+                        View details<span class="visually-hidden"> for @location.Name</span>
+                    </a>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(location.InfographicUrl))
+                {
+                    <details class="site-map">
+                        <summary>Site map</summary>
+                        <img src="@location.InfographicUrl" alt="Site map for @location.Name" loading="lazy" />
+                    </details>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private LocationsView view = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        view = new LocationsView(Http);
+        await view.LoadAsync();
+    }
+}
