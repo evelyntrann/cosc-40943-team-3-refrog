@@ -235,6 +235,25 @@ public sealed class AdminDashboardPageTests
         }
     }
 
+    // Presentation (#172): the tiles only add up the server's figures (§8.2.4), and a covered location says so.
+    [TestMethod]
+    public void TheSummaryTilesAddUpTheServersFiguresAndACoveredLocationSaysSo()
+    {
+        using var context = new BunitContext();
+        var cut = Render(context, new ScriptedServer().Reply(HttpStatusCode.OK, ApiResponse.Success(Coverage)));
+
+        cut.WaitForAssertion(() => Assert.HasCount(2, Locations(cut)));
+        var tiles = cut.FindAll(".stat")
+            .Select(x => string.Join(' ', x.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
+            .ToList();
+        CollectionAssert.AreEqual(
+            new List<string> { "Locations 2", "Shifts 3", "Volunteers signed up 6 of 7", "Unfilled shifts 1" }, tiles);
+        Assert.IsTrue(cut.FindAll(".stat")[3].ClassList.Contains("stat-alert"), "unfilled shifts stand out");
+        Assert.AreEqual("Covered", Location(cut, "Village").QuerySelector(".covered")!.TextContent.Trim());
+        Assert.IsNull(Location(cut, "Commons").QuerySelector(".covered"), "an unfilled location is not called covered");
+        Assert.AreEqual("true", cut.Find(".legend").GetAttribute("aria-hidden"), "the bar key is decorative; the text says it");
+    }
+
     private static IRenderedComponent<AdminDashboardPage> Render(BunitContext context, ScriptedServer server)
     {
         context.Services.AddSingleton(server.Client());

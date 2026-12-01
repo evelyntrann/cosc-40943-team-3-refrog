@@ -1,26 +1,134 @@
+/*
+ * UC-ADM-view-dashboard page in the shared pastel palette (app.css tokens, with hex fallbacks). Text keeps WCAG AA
+ * contrast (UI-wcag-aa); the location grid fits as many columns as there is room for (UI-responsive).
+ */
+.page-head {
+  margin-bottom: 0.75rem;
+}
+
+.eyebrow {
+  color: var(--rf-green-800, #2f6b45);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+h1 {
+  font-size: clamp(1.6rem, 5vw, 2.1rem);
+  letter-spacing: -0.02em;
+  margin: 0.2rem 0 0;
+}
+
 .intro,
-.hint {
+.hint,
+.empty {
   color: var(--rf-ink-soft, #4f4759);
   line-height: 1.5;
 }
 
 .intro {
+  margin: 0 0 1.25rem;
   max-width: 60rem;
 }
 
 .hint {
   font-size: 0.9rem;
-  margin: 0.25rem 0;
+  margin: 0.25rem 0 0;
 }
 
+/* Summary tiles */
+.stats {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  margin: 0 0 0.75rem;
+}
+
+.stat {
+  background: var(--rf-surface, #fff);
+  border: 1px solid var(--rf-lavender-200, #e2d5f3);
+  border-radius: var(--rf-radius, 0.75rem);
+  box-shadow: var(--rf-shadow, 0 6px 20px rgba(46, 26, 71, 0.08));
+  padding: 0.8rem 0.95rem;
+}
+
+.stat dt {
+  color: var(--rf-ink-soft, #4f4759);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.stat dd {
+  color: var(--rf-purple-900, #2e1a47);
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 0.15rem 0 0;
+}
+
+.stat-of {
+  color: var(--rf-ink-soft, #4f4759);
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.stat-alert {
+  border-color: var(--rf-error-border, #f3c1c9);
+}
+
+.stat-alert dd {
+  color: var(--rf-error-ink, #8a1c2b);
+}
+
+/* Key for the coverage bars */
+.legend {
+  color: var(--rf-ink-soft, #4f4759);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  gap: 0.35rem 1rem;
+  margin: 0 0 1rem;
+}
+
+.legend > span {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
+.swatch {
+  border-radius: 0.25rem;
+  display: inline-block;
+  height: 0.7rem;
+  width: 0.7rem;
+}
+
+.swatch-approved,
+.bar-approved {
+  background: #5aa36f;
+}
+
+.swatch-pending,
+.bar-pending {
+  background: #b89bdc;
+}
+
+.swatch-open {
+  background: var(--rf-lavender-200, #e2d5f3);
+}
+
+/* As many columns as fit, each at least 22rem, one column on phones; no fixed breakpoints. */
 .locations,
 .shifts {
   display: grid;
   list-style: none;
+  margin: 0;
   padding: 0;
 }
 
-/* As many columns as fit, each at least 22rem, one column on phones; no fixed breakpoints. */
 .locations {
   align-items: start;
   gap: 1rem;
@@ -36,53 +144,142 @@
 }
 
 .locations > li.unfilled {
-  border-color: #a1122f;
-  border-left-width: 0.35rem;
+  border-color: var(--rf-error-border, #f3c1c9);
+  border-left: 0.35rem solid var(--rf-error-ink, #8a1c2b);
+}
+
+.location-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.6rem;
+  justify-content: space-between;
 }
 
 h2 {
+  color: var(--rf-ink, #2a2433);
   font-size: 1.1rem;
   margin: 0;
 }
 
-.flag {
-  color: #a1122f;
+.flag,
+.covered {
+  border-radius: 999px;
+  font-size: 0.75rem;
   font-weight: 700;
-  margin: 0.25rem 0;
+  margin: 0;
+  padding: 0.1rem 0.6rem;
+  white-space: nowrap;
+}
+
+.flag {
+  background: var(--rf-error-bg, #fdecef);
+  border: 1px solid var(--rf-error-border, #f3c1c9);
+  color: var(--rf-error-ink, #8a1c2b);
+}
+
+.covered {
+  background: var(--rf-mint-100, #e3f4e8);
+  border: 1px solid var(--rf-mint-200, #c9e9d3);
+  color: var(--rf-green-800, #2f6b45);
+}
+
+/* Coverage bars: approved then awaiting approval; the rest of the track is open. The text beside each says it. */
+.coverage {
+  margin-top: 0.75rem;
+}
+
+.bar {
+  background: var(--rf-lavender-200, #e2d5f3);
+  border-radius: 999px;
+  display: flex;
+  height: 0.55rem;
+  overflow: hidden;
+}
+
+.bar-small {
+  height: 0.35rem;
+}
+
+.coverage-text {
+  color: var(--rf-ink, #2a2433);
+  font-size: 0.9rem;
+  margin: 0.4rem 0 0;
 }
 
 .shifts {
-  gap: 0.5rem;
-  margin: 0.5rem 0 0;
+  gap: 0.6rem;
+  margin-top: 0.85rem;
 }
 
 .shifts li {
-  border-top: 1px solid #e2dde5;
+  background: var(--rf-lavender-50, #faf7fd);
+  border: 1px solid var(--rf-lavender-200, #e2d5f3);
+  border-radius: 0.6rem;
   display: grid;
-  gap: 0.15rem;
-  padding-top: 0.5rem;
+  gap: 0.35rem;
+  padding: 0.6rem 0.75rem;
 }
 
-.shifts .flag {
-  margin: 0;
+.shifts li.shift-unfilled {
+  background: #fff;
+  border-color: var(--rf-error-border, #f3c1c9);
+}
+
+.shift-top {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  justify-content: space-between;
 }
 
 .when {
+  color: var(--rf-ink, #2a2433);
+  font-size: 0.9rem;
   font-weight: 700;
 }
 
-button {
-  background: #4d1979;
-  border: 0;
-  border-radius: 0.5rem;
-  color: #fff;
-  cursor: pointer;
-  font: inherit;
-  font-weight: 700;
-  padding: 0.55rem 1rem;
+.shift-text {
+  color: var(--rf-ink-soft, #4f4759);
+  font-size: 0.85rem;
+}
+
+/* Errors and buttons */
+.error-panel {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
 }
 
 .form-alert {
-  color: #a1122f;
-  margin-top: 1rem;
+  background: var(--rf-error-bg, #fdecef);
+  border: 1px solid var(--rf-error-border, #f3c1c9);
+  border-radius: var(--rf-radius, 0.75rem);
+  color: var(--rf-error-ink, #8a1c2b);
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+}
+
+.button {
+  align-items: center;
+  border-radius: 0.6rem;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-weight: 600;
+  min-height: 2.5rem;
+  padding: 0.45rem 1.1rem;
+  text-decoration: none;
+}
+
+.button-primary {
+  background: var(--rf-purple-700, #4d1979);
+  border: 1px solid var(--rf-purple-700, #4d1979);
+  color: #fff;
+}
+
+.button-primary:hover {
+  background: var(--rf-purple-800, #3b135c);
+  color: #fff;
 }
