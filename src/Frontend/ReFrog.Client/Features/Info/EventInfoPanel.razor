@@ -1,34 +1,95 @@
 @using ReFrog.Contracts.Info
 @inject HttpClient Http
 
-<section aria-labelledby="event-info-heading">
+<section class="event-card" aria-labelledby="event-info-heading">
     <h2 id="event-info-heading">Event information</h2>
 
     @if (view.Loading)
     {
-        <p role="status">Loading event information…</p>
+        <p class="event-loading" role="status"><span class="event-spinner" aria-hidden="true"></span>Loading event information…</p>
     }
     else if (view.Unavailable)
     {
-        <p role="alert">Event information could not be loaded. Check your connection and try again.</p>
-        <button type="button" @onclick="view.LoadAsync">Try again</button>
+        <div class="event-notice event-notice-error">
+            <p role="alert">Event information could not be loaded. Check your connection and try again.</p>
+            <button type="button" class="event-retry" @onclick="view.LoadAsync">Try again</button>
+        </div>
     }
     else if (view.IsActive)
     {
         var info = view.Info!;
-        <p><strong>@info.EventYear move-out event:</strong> @view.DateRange</p>
-        <p><strong>Daily hours:</strong> @info.ScheduleWindow!.DailyHoursDescription</p>
-        <p class="event-overview">@info.CampusOverview</p>
+        var window = info.ScheduleWindow!;
+        <table class="event-table">
+            <tbody>
+                <tr>
+                    <th scope="row">
+                        <svg class="event-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z" />
+                        </svg>
+                        Event
+                    </th>
+                    <td><span class="event-badge">@info.EventYear move-out event</span></td>
+                </tr>
+                <tr>
+                    <th scope="row">
+                        <svg class="event-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <rect x="3" y="5" width="18" height="16" rx="3" />
+                            <path d="M3 10h18M8 3v4M16 3v4" />
+                        </svg>
+                        Starts
+                    </th>
+                    <td class="event-value">@EventInfoView.FormatDate(window.StartDate)</td>
+                </tr>
+                <tr>
+                    <th scope="row">
+                        <svg class="event-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <rect x="3" y="5" width="18" height="16" rx="3" />
+                            <path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4" />
+                        </svg>
+                        Ends
+                    </th>
+                    <td class="event-value">@EventInfoView.FormatDate(window.EndDate)</td>
+                </tr>
+                <tr>
+                    <th scope="row">
+                        <svg class="event-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <circle cx="12" cy="12" r="9" />
+                            <path d="M12 7v5l3 2" />
+                        </svg>
+                        Daily hours
+                    </th>
+                    <td class="event-value">@window.DailyHoursDescription</td>
+                </tr>
+                <tr>
+                    <th scope="row">
+                        <svg class="event-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <circle cx="12" cy="12" r="9" />
+                            <path d="M12 11v6M12 7.5v.01" />
+                        </svg>
+                        About
+                    </th>
+                    <td class="event-overview">@info.CampusOverview</td>
+                </tr>
+            </tbody>
+        </table>
         @if (!string.IsNullOrWhiteSpace(info.OverallInfographicUrl))
         {
-            <img src="@info.OverallInfographicUrl" alt="ReFrog event infographic" />
+            <figure class="event-infographic">
+                <img src="@info.OverallInfographicUrl" alt="ReFrog event infographic" />
+            </figure>
         }
     }
     else
     {
         @* UC-INF-view-event-info extension 2a. Placeholder wording until OI-27 is answered. *@
-        <p>ReFrog collects items TCU students leave behind at move-out so they can be reused instead of thrown away.</p>
-        <p>Dates for the next move-out event have not been announced yet. Check back soon.</p>
+        <p class="event-purpose">ReFrog collects items TCU students leave behind at move-out so they can be reused instead of thrown away.</p>
+        <div class="event-notice event-notice-pending">
+            <svg class="event-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect x="3" y="5" width="18" height="16" rx="3" />
+                <path d="M3 10h18M8 3v4M16 3v4" />
+            </svg>
+            <p>Dates for the next move-out event have not been announced yet. Check back soon.</p>
+        </div>
     }
 </section>
 
