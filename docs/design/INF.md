@@ -126,6 +126,9 @@ classDiagram
     InfoController --> InfoService
     InfoService --> MapLinkBuilder
     InfoService --> IEventInfoStore : reads the ACTIVE event and its locations
+    InfoController --> RoleGuideService : UC-INF-view-role-guides
+    RoleGuideService --> IRoleGuideStore
+    IRoleGuideStore <|.. EfRoleGuideStore
 ```
 
 - `info/InfoController` (new): public HTTP entry point serving event overview information, location summaries, location details, and role participation guidelines. Does not require authentication.
@@ -269,16 +272,16 @@ sequenceDiagram
     U->>WEB: Open "How to Participate" page (step 1)
     WEB->>U: Display role tabs: [Donors] [Shoppers] [Volunteers] (step 2)
     U->>WEB: Select specific role tab (e.g., "Donors") (step 3)
-    WEB->>IC: GET /api/info/guides?role=DONOR
+    WEB->>IC: GET /api/v1/info/guides?role=DONOR
     IC->>IS: getRoleGuides("DONOR")
-    IS->>DB: Query EventGuidelines WHERE role = 'DONOR'
+    IS->>DB: Query ACTIVE event and its DONOR EventGuideline
     DB-->>IS: Guidelines list (steps, accepted items, etiquette)
     IS-->>IC: RoleGuideDTO
     IC-->>WEB: 200 OK (step 4)
     WEB-->>U: Render concise, step-by-step participation guide for selected role (step 4)
     opt User switches role tab (4a)
         U->>WEB: Click "For Shoppers" tab
-        WEB->>IC: GET /api/info/guides?role=SHOPPER
+        WEB->>IC: GET /api/v1/info/guides?role=SHOPPER
         IC-->>WEB: 200 OK
         WEB-->>U: Render Shopper guidance dynamically (step 4a1)
     end
@@ -340,7 +343,7 @@ _Example:]_
 | `GET /api/v1/info/event` | Anyone (public, unauthenticated) | None | `200 OK`, in the shared `ApiResponse<T>` envelope (architecture §8.2.3): `{ status, eventYear, scheduleWindow: { startDate, endDate, dailyHoursDescription }, campusOverview, overallInfographicUrl }`. `status` is `ACTIVE`, or `OFF_SEASON` (2a) with every other field null. Dates are calendar dates in America/Chicago | Unexpected failure: `500 UNEXPECTED_ERROR` from the shared handler. |
 | `GET /api/v1/info/locations` | Anyone (public, unauthenticated) | None | `200 OK`, in the shared `ApiResponse<T>` envelope: `{ locations: [{ locationId, name, address, operatingSchedule: [{ dayOfWeek, openTime, closeTime }], mapUrl, infographicUrl }] }`, the `ACTIVE` event's locations except `CLOSED`, by name. `dayOfWeek` is a day name (`"Monday"`); times are America/Chicago local. An empty list is 2a; `mapUrl` is null when there is no map link (3a) | Unexpected failure: `500 UNEXPECTED_ERROR` from the shared handler. |
 | `GET /api/v1/info/locations/{locationId}` | Anyone (public, unauthenticated) | Path: `locationId` (GUID) | `200 OK`, in the envelope: the list fields plus `podNotes` (access instructions and accepted categories have no field, `OI-35`) | Unknown, `CLOSED`, or not in the `ACTIVE` event, or not a GUID: `404 NOT_FOUND`. Unexpected failure: `500 UNEXPECTED_ERROR`. |
-| `GET /api/info/guides` | Anyone (public, unauthenticated) | Query param: optional `role` (`DONOR`, `SHOPPER`, `VOLUNTEER`, `ALL`) | `200 OK`: Array or object of `{ role, title, summaryText, instructionalSteps: [{ stepNumber, title, body }], rulesSummary }` | Invalid role query: `400`. Unexpected failure: `500`. |
+| `GET /api/v1/info/guides` | Anyone, including restricted accounts | Optional `role`, defaults to `DONOR`; only exact `DONOR`, `SHOPPER`, `VOLUNTEER` | `200 OK` in shared `ApiResponse<T>`: `{ hasActiveEvent, guide }`; guide is null if absent, otherwise `{ role, title, summaryText, instructionalSteps: [{ title, body }], rulesSummary, faqs: [{ question, answer }] }`. Only the ACTIVE event is read. | Invalid role: `400 VALIDATION_ERROR`, field `role`; unexpected store/content failure: shared `500 UNEXPECTED_ERROR`. |
 | Client PWA Guide: `/get-app` (Blazor route; no API endpoint) | Anyone (public, unauthenticated) | Local browser signals and captured installation event through `window.refrogInstall` | Client-rendered platform guidance and FAQ; the adapter exposes `platform`, `browser`, `isInstalled`, and `isPromptAvailable` | 2a: general guidance with manual platform selection; 3a: `ACCEPTED`, `DISMISSED`, `UNAVAILABLE`, or `FAILED`; 4b: installed status. No HTTP response envelope is added. |
 
 ## Key decisions
@@ -360,6 +363,12 @@ _Example:]_
 **Actionable event instructions prioritized over history.** Content is structured around operational clarity (event dates, daily hours, "How to Donate", "How to Shop", "How to Volunteer") with only brief context on ReFrog's sustainability mission. Rejected: exhaustive historical essays about founding years or past container statistics on the primary operational screen, which clutters mobile screens for students carrying heavy dorm items during move-out.
 
 **Segmented role participation guidance in a single modular contract.** Role instructions for donors, shoppers, and volunteers are organized under a dedicated endpoint and data structure (`EventGuideline`) that the frontend renders as tabs or segmented views. Rejected: embedding donor and shopper instructions directly into location descriptions, which duplicates instructions across multiple pods and makes updates error-prone.
+
+**Role-guide build decisions (#171, owner approved 2026-12-01).** `/participate` uses a native radio group styled as segmented choices, defaulting to Donor; selection loads only that role without navigation. `RoleGuideService` uses the INF-owned `IRoleGuideStore` / `EfRoleGuideStore`, leaving the existing event/location flows unchanged. One row per event/role contains title, summary, ordered steps JSON, rules summary, and FAQ pairs JSON; array order is display order. Plain text is rendered with Razor encoding. A unique event/role index, role check, JSON-array checks, and event FK guard loading. No ALL role, CMS, or write endpoint is added.
+
+**Content and loading (#171).** Owner approved the [TCU Sustainability ReFrog page](https://www.tcusustainability.com/refrog-move-out) as the donation/contact source, checked 2026-12-01. A reviewed SQL script loads guide content for an explicitly supplied event id in one transaction after schema migration; it never auto-creates or selects an event or overwrites existing guides. Repository policy sources remain `BR-donation-ease`, `BR-free-shopping`, `BR-shopper-verification`, `BR-tcu-email-domain`, `BR-volunteer-assignment`, `BR-volunteer-role-approval`, `FR-AUTH-shopping-eligibility`, `FR-AUTH-volunteer-lifecycle`, `OI-4`, `OI-9`, `OI-10`, `OI-19`. Website dates and external signup links are not guide content; the event/location pages supply configured schedules. FAQs use only these sources. Missing operational instructions follow `OI-36`'s approved default; content completeness remains Partial.
+
+**Empty and failure states (#171).** No active event: “Participation guides will be available when an event is active.” Active event with no selected guide: “This guide isn’t available yet.” Both are successful empty responses and leave all role choices available. Load failure shows a safe alert and Retry, keeping the selected role; a response from an older request cannot replace current guidance, error, or loading state. No previous event's content is substituted. Reads and retries never write. Malformed stored JSON is an unexpected failure, not missing content. Loading is announced through a status region; guide updates through a polite live region. Native radio controls provide keyboard and selected-state semantics (`USE-accessibility`).
 
 **Dynamic per-location schedules stored in database.** Operating days and hours are configured per location (e.g. King Family Commons open Mon–Sat, while Greek Village is Mon–Tue only; confirmed in 2026-10-02 client meeting). Rejected: assuming uniform event hours across all sites, which would provide incorrect guidance to participants and volunteers.
 
@@ -403,11 +412,12 @@ erDiagram
     EventGuideline {
         string guidelineId PK
         string eventId FK
-        string targetRole "ALL | DONOR | SHOPPER | VOLUNTEER"
+        string targetRole "DONOR | SHOPPER | VOLUNTEER"
         string title
         string summaryText
         string detailedStepsJson
-        int displayOrder
+        string rulesSummary
+        string faqsJson
     }
 
     DonationLocation {
@@ -434,7 +444,7 @@ erDiagram
 
 - `DonationLocation` (refined from SRS §7.1): stores site name, address, coordinates, external map link, infographic URL, and pod notes.
 - `LocationSchedule` (new): supports per-location variation in operating days and hours.
-- `EventGuideline` (new): holds concise instructional text and structured steps for general visitors, donors, shoppers, and volunteers.
+- `EventGuideline` (new): one guide per event and specific role; steps and FAQs use ordered JSON arrays (#171).
 - `ReFrogEvent` (reused/refined from SRS §7.1): holds overall move-out dates, daily hours description, event status, and campus-wide visual guide URL.
 
 ## Reuse & cross-cutting
@@ -445,6 +455,7 @@ _[Which existing services, components, and conventions this area uses rather tha
 - **Error Handling:** Conforms to architecture §8.2.1; missing records return `404` with standard error JSON.
 - **Timezone:** Displays all site hours in `America/Chicago` (§8.2.2).
 - **Other areas read INF:** `ADM` and `VOL` read the current event, locations, and operating hours through `EventConfigService`; `INF` reads nothing from them.
+- **Role-guide diagnostics:** `RoleGuideService` logs safe failure type, numeric HResult, application method locations and request trace id, then rethrows to the shared response handler (§8.2.7). No raw exception, message, JSON or guide content is logged. The existing shared handler's limited diagnostics remain a separate observability follow-up.
 
 ## Tests
 
@@ -474,8 +485,15 @@ _Example:]_
 | UC-INF-view-locations 3a (open map) | client unit | The map button opens the location's map link in a new tab, and a location without one has no map button |
 | UC-INF-view-locations closed sites | unit + integration | A `CLOSED` location is neither listed nor found by id; `OPEN` and `FULL` are listed alike (`OI-32`, #163) |
 | UC-INF-view-locations failure | integration + client unit | A store failure returns `500 UNEXPECTED_ERROR` from both routes; the page reports it could not load and a retry recovers |
-| UC-INF-view-role-guides main | integration | `/api/info/guides?role=DONOR` returns structured donor participation guidelines and rules |
-| UC-INF-view-role-guides tab switch | unit | Filtering `/api/info/guides` by different role enums returns distinct respective instructions |
+| UC-INF-view-role-guides main | integration + rendered client | Default DONOR and each explicit role return only ACTIVE-event content; public navigation opens `/participate`; steps, summary, rules and FAQs render as encoded text |
+| UC-INF-view-role-guides tab switch (4a) | integration + rendered client | Each role displays its respective content without navigation; native radio group has a labelled legend and selected state |
+| UC-INF-view-role-guides empty | integration + rendered client | No event, PLANNED/CLOSED/ARCHIVED only, and missing selected guide yield the distinct approved messages; role switching remains possible |
+| UC-INF-view-role-guides validation | integration | Invalid, empty, ALL and repeated role values return shared 400 with field role before store access |
+| UC-INF-view-role-guides failure | integration + rendered client | Store failure / malformed stored content return shared 500; HTTP/network/malformed response errors show Retry; retry keeps selection and recovers |
+| UC-INF-view-role-guides race | client + rendered client | Late success and late failure cannot overwrite current role's content or loading state, including switch-away-and-back |
+| UC-INF-view-role-guides persistence | SQL integration | Migration applies; event FK, unique event/role, allowed roles, JSON-array checks; reviewed loading script inserts three guides transactionally and preserves existing content |
+| UC-INF-view-role-guides public access | integration | Anonymous and restricted-account callers may read guides even with fallback authorization; no protected participation is granted |
+| UC-INF-view-role-guides responsive/accessibility | rendered + manual | Native keyboard role selection and FAQ disclosure, selected state, safe content, 320px layout; distinguish browser checks from automated coverage |
 | UC-INF-view-install-guide main (Android/Chromium) | unit | Detects Android and surfaces `Install App` button when `beforeinstallprompt` is active |
 | UC-INF-view-install-guide (iOS/Safari) | unit | Detects iOS Safari and renders Share -> "Add to Home Screen" visual instructions |
 | UC-INF-view-install-guide (desktop OS tabs) | unit | Switching between Windows, macOS, and Linux tabs updates instructions without reload |
