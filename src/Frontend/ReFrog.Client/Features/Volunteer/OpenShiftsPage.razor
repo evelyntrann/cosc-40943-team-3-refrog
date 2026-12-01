@@ -25,6 +25,13 @@
     </div>
 }
 
+@if (form.CancelError is not null)
+{
+    <div class="alert alert-danger" role="alert">
+        @form.CancelError.Message
+    </div>
+}
+
 @if (form.Loading)
 {
     <p role="status">Loading open shifts…</p>
@@ -75,7 +82,35 @@ else
                 <div class="shift-actions">
                     @if (shift.AssignedToMe)
                     {
-                        <button type="button" class="btn btn-disabled" disabled>Already Claimed</button>
+                        @if (form.PendingCancelShift?.ShiftId == shift.ShiftId)
+                        {
+                            <div class="cancel-confirm" role="region" aria-label="Confirm cancellation">
+                                <p class="cancel-prompt">Cancel your shift at @shift.LocationName, @dateStr @timeRangeStr?</p>
+                                <div class="cancel-buttons">
+                                    <button type="button"
+                                            class="btn btn-danger"
+                                            disabled="@form.Busy"
+                                            @onclick="form.ConfirmCancelAsync">
+                                        @(form.Busy ? "Cancelling…" : "Confirm Cancel")
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-outline"
+                                            disabled="@form.Busy"
+                                            @onclick="form.DismissCancel">
+                                        Keep Shift
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <button type="button"
+                                    class="btn btn-outline"
+                                    disabled="@form.Busy"
+                                    @onclick="() => form.RequestCancel(shift)">
+                                Cancel Shift
+                            </button>
+                        }
                     }
                     else
                     {

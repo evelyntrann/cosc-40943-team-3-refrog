@@ -65,6 +65,9 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Test installation browser adapter
+        run: node --test tests/ReFrog.Client.Tests/Info/pwa-install.test.mjs
+
       - name: Check CSS formatting
         run: npx --yes prettier --check "src/**/*.css"
 

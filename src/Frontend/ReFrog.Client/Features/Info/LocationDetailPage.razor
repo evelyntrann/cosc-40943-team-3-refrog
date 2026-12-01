@@ -1,0 +1,68 @@
+@page "/locations/{LocationId:guid}"
+@using ReFrog.Contracts.Info
+@inject HttpClient Http
+
+<PageTitle>@(view.Location?.Name ?? "Donation location") · ReFrog</PageTitle>
+
+<p class="back"><a href="locations">All locations</a></p>
+
+@if (view.Loading)
+{
+    <h1>Donation location</h1>
+    <p role="status">Loading location…</p>
+}
+else if (view.NotFound)
+{
+    <h1>Location not found</h1>
+    <p class="notice notice-pending">This location is not listed for the current event.</p>
+}
+else if (view.Unavailable)
+{
+    <h1>Donation location</h1>
+    <div class="notice notice-error">
+        <p role="alert">This location could not be loaded. Check your connection and try again.</p>
+        <button type="button" class="action action-primary" @onclick="() => view.LoadAsync(LocationId)">Try again</button>
+    </div>
+}
+else
+{
+    var location = view.Location!;
+    @* UC-INF-view-locations step 4. *@
+    <h1>@location.Name</h1>
+    <p class="address">@location.Address</p>
+    @if (location.MapUrl is { } mapUrl)
+    {
+        <p class="actions">
+            <a class="action action-primary map-link" href="@mapUrl" target="_blank" rel="noopener noreferrer">
+                Open in Maps<span class="visually-hidden"> (opens in a new tab)</span>
+            </a>
+        </p>
+    }
+
+    <LocationHoursTable Schedule="location.OperatingSchedule" />
+
+    @if (!string.IsNullOrWhiteSpace(location.PodNotes))
+    {
+        <h2>Pod notes</h2>
+        <p class="pod-notes">@location.PodNotes</p>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(location.InfographicUrl))
+    {
+        <h2>Site map</h2>
+        <img class="site-map" src="@location.InfographicUrl" alt="Site map for @location.Name" />
+    }
+}
+
+@code {
+    [Parameter]
+    public Guid LocationId { get; set; }
+
+    private LocationDetailView view = default!;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        view = new LocationDetailView(Http);
+        await view.LoadAsync(LocationId);
+    }
+}

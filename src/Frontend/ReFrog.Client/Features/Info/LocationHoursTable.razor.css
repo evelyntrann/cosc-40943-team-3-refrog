@@ -1,0 +1,54 @@
+.hours {
+  border: 1px solid var(--rf-lavender-200, #e2d5f3);
+  border-collapse: separate;
+  border-radius: 0.75rem;
+  border-spacing: 0;
+  overflow: hidden;
+  width: 100%;
+}
+
+.hours caption {
+  color: var(--rf-purple-700, #4d1979);
+  font-size: 0.85rem;
+  font-weight: 700;
+  margin-bottom: 0.4rem;
+  text-align: left;
+}
+
+.hours th,
+.hours td {
+  padding: 0.5rem 0.85rem;
+  text-align: left;
+}
+
+.hours thead th {
+  background: var(--rf-lavender-100, #f1eafa);
+  color: var(--rf-purple-700, #4d1979);
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.hours tbody th {
+  color: var(--rf-ink, #2a2433);
+  font-weight: 600;
+  width: 40%;
+}
+
+.hours tbody td {
+  color: var(--rf-ink, #2a2433);
+}
+
+.hours tbody tr:nth-child(even) {
+  background: var(--rf-mint-50, #f3faf5);
+}
+
+.hours tbody th,
+.hours tbody td {
+  border-top: 1px solid var(--rf-lavender-200, #e2d5f3);
+}
+
+.no-hours {
+  color: var(--rf-ink-soft, #4f4759);
+  margin: 0;
+}

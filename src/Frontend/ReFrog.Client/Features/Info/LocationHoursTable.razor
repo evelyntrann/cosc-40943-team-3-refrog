@@ -1,0 +1,33 @@
+@using ReFrog.Contracts.Info
+
+@* One row per opening period, America/Chicago local time (BR-event-schedule, architecture §8.2.2). *@
+@if (Schedule.Count == 0)
+{
+    <p class="no-hours">Opening hours have not been published yet.</p>
+}
+else
+{
+    <table class="hours">
+        <caption>Opening hours</caption>
+        <thead>
+            <tr>
+                <th scope="col">Day</th>
+                <th scope="col">Hours</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var hours in Schedule)
+            {
+                <tr>
+                    <th scope="row">@hours.DayOfWeek</th>
+                    <td>@LocationsView.FormatHours(hours)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<LocationOpeningHours> Schedule { get; set; } = [];
+}

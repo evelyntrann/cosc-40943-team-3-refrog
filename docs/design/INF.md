@@ -97,7 +97,13 @@ classDiagram
     }
     class MapLinkBuilder {
         <<new>>
-        +buildUniversalMapUrl(latitude, longitude, label) String
+        +Build(latitude, longitude, mapPinUrl) String
+    }
+    class IEventInfoStore {
+        <<INF store>>
+        +FindActiveEventAsync() EventInfo
+        +ListActiveEventLocationsAsync() List~LocationInfo~
+        +FindActiveEventLocationAsync(locationId) LocationInfo
     }
     class EventConfigService {
         <<new, INF-owned, read by ADM and VOL>>
@@ -119,17 +125,23 @@ classDiagram
 
     InfoController --> InfoService
     InfoService --> MapLinkBuilder
-    InfoService ..> EventConfigService : reads event and location data
+    InfoService --> IEventInfoStore : reads the ACTIVE event and its locations
 ```
 
 - `info/InfoController` (new): public HTTP entry point serving event overview information, location summaries, location details, and role participation guidelines. Does not require authentication.
 - `info/InfoService` (new): reads published event configuration, location schedules, and role guidelines, assembling responsive DTOs for the client.
-- `info/MapLinkBuilder` (new): utility formatting external navigation URLs (Google Maps / Apple Maps universal web links) from coordinates and address labels.
+- `info/MapLinkBuilder` (new): the map button's link: the universal `https://maps.google.com/?q=lat,lng` link from coordinates, else an organizer's stored https map pin, else none (UC-INF-view-locations 3a; owner decision, #163).
 - `src/Backend/ReFrog.Server/Features/Info/EventConfigService` (new, INF-owned): the read service other areas use for INF's data. `GetCurrentEventAsync` returns the **current event**, the one event whose status is `PLANNED` or `ACTIVE`; `GetCurrentEventForUpdateAsync` returns it under a lock held until the caller commits (VOL's access requests and later event rollover take it); `GetLocationsForEventAsync` returns the event's locations with their weekly operating hours; `FindEventAsync` looks up any event by id (ADM's location-staffing route answers `404` for an unknown event). It has no write methods until a use case configures events (`OI-31`). Built for `UC-ADM-manage-shifts` (#111) behind `IEventConfigStore` / `EfEventConfigStore`; the coordinated locking form and shared `InfoDbContext` transaction participation were completed for `UC-VOL-request-access` (#120).
-- `client/info/ClientPlatformDetector` (new): client-side utility inspecting `navigator.userAgent` and platform hints to identify user OS (Android, iOS, Windows, macOS, Linux).
-- `client/info/PwaInstallManager` (new): handles browser `beforeinstallprompt` interception, standalone display mode detection (`display-mode: standalone`), and prompt invocation.
+- `ClientPlatformDetector` (client): the detection functions in `src/Frontend/ReFrog.Client/wwwroot/js/pwa-install.js`, inspecting `navigator.userAgent` and platform hints, with touch-based iPadOS detection before macOS. Browser detection distinguishes Safari, Chrome, Edge, Firefox, Opera, and unknown; prompt support is determined by the captured event, never the browser name.
+- `PwaInstallManager` (client): `window.refrogInstall` in the same script retains `beforeinstallprompt` before Blazor starts, detects standalone mode (including iOS `navigator.standalone`), and invokes the single-use native prompt. An open guide subscribes through a disposable Blazor interop reference; browser events publish snapshots without storing device signals.
+
+**Installation build decisions (issue #169).** The implementation uses a public Blazor route `/get-app`, with no backend installation endpoint or persistence. The user's instruction to continue follows the proposed client-only guide and installation setup. The shared trunk (`9e0c498`) consists of the manifest, startup links, and browser adapter; the guide, navigation link, and rendered component tests are the leaf, built after the implementation workflow's trunk review.
+
+**Installation guide as built (#169).** [InstallGuidePage](../../src/Frontend/ReFrog.Client/Features/Info/InstallGuidePage.razor) and its code-behind own the browser subscription and presentation state; [InstallGuideContent](../../src/Frontend/ReFrog.Client/Features/Info/InstallGuideContent.cs) owns manual instructions and FAQ content. Platform buttons are a labelled group with `aria-pressed`, usable with standard keyboard button interaction; they update a polite live region without navigation. The current browser's native installation action is offered only for its detected platform (or the initial unknown-platform guidance), so selecting another device never misrepresents what the action installs. Numbered steps use inline menu/share/action symbols, not screenshots. FAQ buttons expose `aria-expanded` and control hidden answer panels. macOS Safari uses Add to Dock; iOS guidance uses Safari's Share menu. Wording was checked against [Apple's iPhone guidance](https://support.apple.com/guide/iphone/bookmark-a-website-iph42ab2f3a7/ios), [Apple's Mac guidance](https://support.apple.com/en-us/104996), and [Chrome's installation guidance](https://support.google.com/chrome/answer/9658361?hl=en&co=GENIE.Platform%3DDesktop). Native browser behavior and visual/accessibility checks still require real-device evidence.
 
 **Event-info build note (issue #99).** `UC-INF-view-event-info` is built in `src/Backend/ReFrog.Server/Features/Info/` (`InfoEndpoints`, `InfoService`, `IEventInfoStore`, and `Persistence/` with `InfoDbContext` and `EfEventInfoStore`), `src/Backend/ReFrog.Shared/Info/`, and `src/Frontend/ReFrog.Client/Features/Info/` (`EventInfoPanel` on the landing page, `EventInfoView`). INF owns the `ReFrogEvent` table and reads it through its own store, and no write path is built because no use case configures events yet (`OI-31`). When one is specified, its screen calls an INF write service; no other area writes `info` tables. `InfoDbContext` keeps its tables and migration history in the `info` schema so area migrations do not collide in the shared database. Only an event with status `ACTIVE` is shown; every other status, or none, is extension 2a. At most one event may be `ACTIVE` (filtered unique index), and an event cannot end before it starts (check constraint). **Revision for `UC-ADM-manage-shifts` (issue #108):** the current event that ADM and VOL use is the one event whose status is `PLANNED` or `ACTIVE`, so at most one event may be `PLANNED` or `ACTIVE`. *As built (#111):* widening the filtered unique index on `Status` would still admit one `PLANNED` and one `ACTIVE` row, so it is replaced by a unique index on a stored computed column `CurrentEventKey` that is the same constant for every `PLANNED` or `ACTIVE` event and the event's own id otherwise. An index on a computed column means any session that writes `info.ReFrogEvents` needs `SET QUOTED_IDENTIFIER ON`; EF Core, SqlClient, and the VS Code MSSQL extension set it, but `sqlcmd` needs `-I`, which matters for the deployment script that loads events until `OI-31` is answered. This page still shows dates only for `ACTIVE` (`OI-28`).
+
+**Locations build note (issue #163).** `UC-INF-view-locations` is built in the same three folders: `InfoEndpoints` (two routes), `InfoService.GetLocationsAsync` / `GetLocationAsync`, `MapLinkBuilder`, two reads added to `IEventInfoStore` / `EfEventInfoStore`, `ReFrog.Shared/Info/LocationContracts.cs`, and the client's `LocationsPage` (`/locations`), `LocationDetailPage` (`/locations/{locationId}`), `LocationHoursTable`, `LocationsView`, and `LocationDetailView`, with a Locations link in the header. *As built:* `InfoService` reads INF's own `IEventInfoStore`, as the event overview does, not `EventConfigService`, whose `ConfiguredLocation` carries only what ADM and VOL need; no migration, because #108 and #111 already created `DonationLocation` and `LocationSchedule`. Decisions taken by the owner before the build (#163): only the `ACTIVE` event's locations are public, as for the event overview while `OI-28` is open; `CLOSED` locations are neither listed nor found by id, and `OPEN` and `FULL` are listed alike until `OI-32` says what `FULL` means to the public; the map link follows `MapLinkBuilder` above, and the use case's map URL has no label, so none is sent; step 4 is a detail page served by its own endpoint and shows the fields that exist (address, hours, map link, pod notes, site map), while access instructions and accepted item categories have no field (`OI-35`). The `activeOnly` parameter was not built, because no step of the use case asks for inactive locations.
 
 ## Sequence
 
@@ -208,9 +220,9 @@ sequenceDiagram
     participant DB as Database
 
     U->>WEB: Select Locations / Site Map (step 1)
-    WEB->>IC: GET /api/info/locations
+    WEB->>IC: GET /api/v1/info/locations
     IC->>IS: getActiveLocations()
-    IS->>DB: Query active DonationLocations & LocationSchedules for event
+    IS->>DB: Query the ACTIVE event's DonationLocations & LocationSchedules (CLOSED left out)
     alt No locations configured (2a)
         DB-->>IS: Empty list
         IS-->>IC: Empty location list
@@ -218,12 +230,25 @@ sequenceDiagram
         WEB-->>U: Show notice that location assignments are finalizing (step 2a1)
     else Locations found
         loop For each location
-            IS->>MLB: buildUniversalMapUrl(lat, lng, name)
+            IS->>MLB: Build(lat, lng, mapPinUrl)
             MLB-->>IS: "https://maps.google.com/?q=..."
         end
         IS-->>IC: List of LocationSummaryDTOs (name, schedules, mapLink, infographicUrl)
         IC-->>WEB: 200 OK (step 2)
         WEB-->>U: Render location cards with hours, map buttons, and visual site guides (step 3)
+    end
+    opt User selects a location (step 4)
+        U->>WEB: Select View details
+        WEB->>IC: GET /api/v1/info/locations/{locationId}
+        IC->>IS: GetLocationAsync(locationId)
+        IS->>DB: Query that location of the ACTIVE event
+        alt Listed location
+            IC-->>WEB: 200 OK (detail with pod notes)
+            WEB-->>U: Show address, hours, map button, pod notes, site map
+        else Unknown, CLOSED, or not in the ACTIVE event
+            IC-->>WEB: 404 NOT_FOUND
+            WEB-->>U: Say the location is not listed for the current event
+        end
     end
     opt User clicks 'Open in Maps' (3a)
         U->>WEB: Tap map navigation button
@@ -313,10 +338,10 @@ _Example:]_
 | Endpoint or job | Caller (who may) | Request | Success | Errors, by extension |
 |---|---|---|---|---|
 | `GET /api/v1/info/event` | Anyone (public, unauthenticated) | None | `200 OK`, in the shared `ApiResponse<T>` envelope (architecture §8.2.3): `{ status, eventYear, scheduleWindow: { startDate, endDate, dailyHoursDescription }, campusOverview, overallInfographicUrl }`. `status` is `ACTIVE`, or `OFF_SEASON` (2a) with every other field null. Dates are calendar dates in America/Chicago | Unexpected failure: `500 UNEXPECTED_ERROR` from the shared handler. |
-| `GET /api/info/locations` | Anyone (public, unauthenticated) | Query param: optional `activeOnly` (default true) | `200 OK`: Array of `{ locationId, name, address, operatingSchedule: [{ dayOfWeek, openTime, closeTime }], mapUrl, latitude, longitude, infographicUrl, podNotes }` | Unexpected failure: `500`. |
-| `GET /api/info/locations/{locationId}` | Anyone (public, unauthenticated) | Path param: `locationId` | `200 OK`: Detailed location object including access instructions, specific pod notes, accepted categories, mapUrl, and high-resolution infographic URL | Location not found: `404`. |
+| `GET /api/v1/info/locations` | Anyone (public, unauthenticated) | None | `200 OK`, in the shared `ApiResponse<T>` envelope: `{ locations: [{ locationId, name, address, operatingSchedule: [{ dayOfWeek, openTime, closeTime }], mapUrl, infographicUrl }] }`, the `ACTIVE` event's locations except `CLOSED`, by name. `dayOfWeek` is a day name (`"Monday"`); times are America/Chicago local. An empty list is 2a; `mapUrl` is null when there is no map link (3a) | Unexpected failure: `500 UNEXPECTED_ERROR` from the shared handler. |
+| `GET /api/v1/info/locations/{locationId}` | Anyone (public, unauthenticated) | Path: `locationId` (GUID) | `200 OK`, in the envelope: the list fields plus `podNotes` (access instructions and accepted categories have no field, `OI-35`) | Unknown, `CLOSED`, or not in the `ACTIVE` event, or not a GUID: `404 NOT_FOUND`. Unexpected failure: `500 UNEXPECTED_ERROR`. |
 | `GET /api/info/guides` | Anyone (public, unauthenticated) | Query param: optional `role` (`DONOR`, `SHOPPER`, `VOLUNTEER`, `ALL`) | `200 OK`: Array or object of `{ role, title, summaryText, instructionalSteps: [{ stepNumber, title, body }], rulesSummary }` | Invalid role query: `400`. Unexpected failure: `500`. |
-| Client PWA Guide / `GET /api/info/install-guide` | Anyone (public, unauthenticated) | Client user agent, platform hints, and `beforeinstallprompt` event | `200 OK` (client-rendered): `{ platform, installCapability, instructions: [{ stepNumber, text, visualIcon }], faq: [{ question, answer }] }` | 2a: Unrecognized platform falls back to manual tab list; 4b: Standalone mode indicates installed state. |
+| Client PWA Guide: `/get-app` (Blazor route; no API endpoint) | Anyone (public, unauthenticated) | Local browser signals and captured installation event through `window.refrogInstall` | Client-rendered platform guidance and FAQ; the adapter exposes `platform`, `browser`, `isInstalled`, and `isPromptAvailable` | 2a: general guidance with manual platform selection; 3a: `ACCEPTED`, `DISMISSED`, `UNAVAILABLE`, or `FAILED`; 4b: installed status. No HTTP response envelope is added. |
 
 ## Key decisions
 
@@ -347,6 +372,12 @@ _Example:]_
 **Client-side OS and PWA installation detection with manual platform switching.** Client detection runs in the browser via standard User Agent / Navigator platform hints and `beforeinstallprompt` event listeners, accompanied by explicit platform tabs (Android, iOS, Windows, macOS, Linux). Rejected: relying solely on automatic detection without manual tabs, which fails when users browse on desktop to learn how to install on mobile or when privacy user agents mask the platform.
 
 **PWA installation guidance and FAQ over native app store distribution.** ReFrog is distributed directly via the web as a Progressive Web App, avoiding native app store delays and developer account fees. The installation guide provides Clash Ninja-style OS-specific home screen installation walkthroughs and a comprehensive FAQ answering common user questions (app stores, offline caching, storage footprint, updates). Rejected: silent reliance on browser default install badges without dedicated user instructions, which leaves iOS Safari and mobile users unaware of how to add the web app to their home screens.
+
+**Installation prerequisites without offline behavior (#169).** Add a base-relative manifest with stable app identity, standalone display, and 192/512 PNG icons; load the browser adapter before Blazor. A service worker is not added: current [Chrome install criteria](https://web.dev/articles/install-criteria) permit the browser prompt without one, and this use case does not define offline business operations or a cache/update policy. Rejected: adopting the Blazor template's cache-first worker, which would change application loading and update behavior across every flow ([Microsoft guidance](https://learn.microsoft.com/en-us/aspnet/core/blazor/progressive-web-app/?view=aspnetcore-10.0)). The FAQ must explain that network access is required and that installing does not enable offline submissions. Existing Blazor template artwork is retained, with its matching 512 icon taken from the installed .NET SDK template; approved ReFrog branding remains a release limitation under `UI-branding`, not a new asset invented in this build.
+
+**Single-use prompt and failure behavior (#169).** Native prompting is invoked synchronously on the installation click, then its result is awaited. Accepted choice or `appinstalled` sets installed state; dismissal consumes that event without claiming installation. A second click while prompting is unavailable; retry requires a fresh browser event. Prompt failures return `FAILED` without exposing browser exception content or claiming success; the leaf displays safe manual guidance. A missing or failing Blazor interop bridge likewise leaves manual guidance and platform selection usable. The guide removes its subscription on disposal, and a disposed subscriber cannot break later browser events. This follows the [browser prompt lifecycle](https://web.dev/articles/customize-install); browser APIs, not identity or authorization decisions, are the adapter's only responsibility.
+
+**Verification follow-up (#169, PR #170).** After a nonaccepted native prompt completes, the component reads the adapter's current snapshot instead of clearing prompt availability from the older result; this preserves a fresh event received during the previous dialog. Both dismissal and failure have rendered regression assertions. [Verification evidence](../operations/169-install-guide-verification.md) records all 199 client and 318 server tests passing with SQL/Mailpit enabled, 25 adapter tests, a separate code review, local Windows Edge installation/standalone observations, keyboard checks, and 320px/1440px screenshots. Real iPhone/iPad, screen-reader, approved-branding, and deployment-specific checks remain partial.
 
 ## Data model
 
@@ -435,11 +466,14 @@ _Example:]_
 | UC-INF-view-event-info 2a (no active event) | unit + integration | With no event, or only `PLANNED`/`CLOSED`/`ARCHIVED` events, returns `200` `OFF_SEASON` without a 500 error; the page shows the off-season text |
 | UC-INF-view-event-info event invariants | integration | A second `ACTIVE` event and an event ending before it starts are both rejected by the database |
 | UC-INF-view-event-info failure | integration + client unit | A store failure returns `500 UNEXPECTED_ERROR` in the shared envelope; the page reports it could not load and a retry recovers |
-| UC-INF-view-locations main | integration | `/api/info/locations` returns all active locations with individual schedules and map links |
+| UC-INF-view-locations main | integration + client unit | `/api/v1/info/locations` returns the `ACTIVE` event's locations except `CLOSED`, with individual schedules and map links; the page shows each as a card with hours on a 12-hour clock and a collapsed site map |
 | UC-INF-view-locations 2a (no locations) | unit | Returns empty list with 200 OK when no locations are yet published |
 | Map universal link generation | unit | `MapLinkBuilder` formats valid universal query URL given latitude, longitude, and title |
-| Location detail lookup | integration | `/api/info/locations/{id}` returns specific pod access notes and infographic image URL |
-| Location detail 404 | unit | Non-existent location ID returns standard `404` error payload |
+| Location detail lookup | integration + client unit | `/api/v1/info/locations/{id}` returns the location's pod notes and infographic image URL; the detail page shows them |
+| Location detail 404 | unit + integration + client unit | An unknown, `CLOSED`, past-event, or non-GUID location id returns the standard `404 NOT_FOUND` payload; the page says the location is not listed and offers no retry |
+| UC-INF-view-locations 3a (open map) | client unit | The map button opens the location's map link in a new tab, and a location without one has no map button |
+| UC-INF-view-locations closed sites | unit + integration | A `CLOSED` location is neither listed nor found by id; `OPEN` and `FULL` are listed alike (`OI-32`, #163) |
+| UC-INF-view-locations failure | integration + client unit | A store failure returns `500 UNEXPECTED_ERROR` from both routes; the page reports it could not load and a retry recovers |
 | UC-INF-view-role-guides main | integration | `/api/info/guides?role=DONOR` returns structured donor participation guidelines and rules |
 | UC-INF-view-role-guides tab switch | unit | Filtering `/api/info/guides` by different role enums returns distinct respective instructions |
 | UC-INF-view-install-guide main (Android/Chromium) | unit | Detects Android and surfaces `Install App` button when `beforeinstallprompt` is active |
@@ -447,6 +481,11 @@ _Example:]_
 | UC-INF-view-install-guide (desktop OS tabs) | unit | Switching between Windows, macOS, and Linux tabs updates instructions without reload |
 | UC-INF-view-install-guide (standalone mode) | unit | Displays already-installed status when running under `display-mode: standalone` |
 | UC-INF-view-install-guide (FAQ accordion) | unit | Expands and collapses installation FAQ items answering PWA and app store queries |
+| UC-INF-view-install-guide 2a | browser adapter + rendered client unit | Missing/masked platform signals produce `UNKNOWN`; the guide shows general guidance and enables manual selection |
+| UC-INF-view-install-guide 3a accepted/cancelled | browser adapter + rendered client unit | Captured prompt is invoked once on click; acceptance shows installed status, dismissal consumes the event and keeps manual guidance without claiming installation; a fresh event permits retry |
+| UC-INF-view-install-guide prompt failure/unavailable | browser adapter + rendered client unit | No event, repeated click, throwing/rejected prompt, or interop failure cannot report installation; manual guidance remains usable |
+| UC-INF-view-install-guide browser lifecycle | browser adapter unit | Early prompt is retained before Blazor boots; `appinstalled` and standalone changes notify an open guide; disposed subscriptions cannot break events |
+| UC-INF-view-install-guide installability assets | static asset unit + published browser check | Manifest has scoped identity, standalone launch, and real 192/512 icons; startup loads adapter before Blazor; published native install and standalone launch are checked separately from simulated events |
 | Unauthenticated access | integration | All `INF` endpoints respond with 200 OK when no authentication token/cookie is present |
 
 ## Changes to the architecture-of-record
@@ -466,6 +505,7 @@ _[What this design could not settle and who can, and what could go wrong that yo
 | Will organizers provide pre-rendered infographic images for all locations, or only a single campus map? | Client (Wendy Macias) | Low impact: both are supported as optional image URLs in the data model. |
 | Where will infographic image assets be hosted? | Development team / Hosting owner | Low: can be served as static files from the application container or external storage bucket. |
 | Potential change of donation pod physical locations mid-event. | ReFrog organizers | Handled by keeping location configs dynamic in the database editable by administrators. |
+| What access instructions and accepted item categories should each location show (`UC-INF-view-locations` step 4)? (`OI-35`) | Client (Wendy Macias) | Low until answered: the detail page shows pod notes only; a field and a migration are needed once the answer names what to store. |
 
 ---
 

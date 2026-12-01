@@ -1,0 +1,98 @@
+/* Colors fall back to the hex values of the shared palette (#161) when its tokens are absent. */
+.back {
+  margin: 0 0 0.75rem;
+}
+
+.back a {
+  color: var(--rf-purple-700, #4d1979);
+  font-weight: 600;
+}
+
+h1 {
+  margin: 0 0 0.4rem;
+}
+
+h2 {
+  font-size: 1.1rem;
+  margin: 1.5rem 0 0.4rem;
+}
+
+.address {
+  color: var(--rf-ink-soft, #4f4759);
+  margin: 0 0 1rem;
+}
+
+.actions {
+  margin: 0 0 1.25rem;
+}
+
+.action {
+  align-items: center;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-weight: 600;
+  min-height: 2.75rem;
+  padding: 0.5rem 1.1rem;
+  text-decoration: none;
+}
+
+.action-primary {
+  background: var(--rf-purple-700, #4d1979);
+  border: 1px solid var(--rf-purple-700, #4d1979);
+  color: #fff;
+}
+
+.action-primary:hover {
+  background: var(--rf-purple-800, #3b135c);
+  color: #fff;
+}
+
+/* Keep the organizers' line breaks in the notes. */
+.pod-notes {
+  color: var(--rf-ink, #2a2433);
+  line-height: 1.6;
+  margin: 0;
+  white-space: pre-line;
+}
+
+.site-map {
+  border: 1px solid var(--rf-lavender-200, #e2d5f3);
+  border-radius: 0.75rem;
+  display: block;
+  height: auto;
+  max-width: 100%;
+}
+
+.notice {
+  border-radius: 0.75rem;
+  margin: 0;
+  padding: 0.9rem 1rem;
+}
+
+.notice p {
+  margin: 0 0 0.75rem;
+}
+
+.notice-pending {
+  background: var(--rf-mint-100, #e3f4e8);
+  border: 1px solid var(--rf-mint-200, #c9e9d3);
+  color: var(--rf-green-800, #2f6b45);
+}
+
+.notice-error {
+  background: var(--rf-error-bg, #fdecef);
+  border: 1px solid var(--rf-error-border, #f3c1c9);
+  color: var(--rf-error-ink, #8a1c2b);
+}
+
+.visually-hidden {
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}

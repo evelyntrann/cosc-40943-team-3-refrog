@@ -55,7 +55,8 @@ public sealed class EfEventConfigStore(InfoDbContext db, SqlUnitOfWork unitOfWor
             .ToList();
     }
 
-    private static DayOfWeek ParseDay(string stored) =>
+    /// <summary>A stored day name (<c>MONDAY</c> to <c>SATURDAY</c>) as a <see cref="DayOfWeek"/>; also used by <see cref="EfEventInfoStore"/>.</summary>
+    internal static DayOfWeek ParseDay(string stored) =>
         Enum.Parse<DayOfWeek>(stored.ToLower(CultureInfo.InvariantCulture), ignoreCase: true);
 
     private static ConfiguredEvent ToConfigured(ReFrogEvent stored) =>
