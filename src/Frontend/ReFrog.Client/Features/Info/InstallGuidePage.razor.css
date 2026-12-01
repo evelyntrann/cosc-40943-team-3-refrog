@@ -1,0 +1,158 @@
+.install-guide {
+  color: var(--rf-ink, #251d30);
+}
+
+.eyebrow {
+  color: var(--rf-purple-700, #4d1979);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.intro {
+  color: var(--rf-ink-soft, #4f4759);
+  line-height: 1.6;
+  margin-bottom: 1.5rem;
+}
+
+.guide-card,
+.installed {
+  background: var(--rf-surface, #fff);
+  border: 1px solid var(--rf-lavender-200, #e2d5f3);
+  border-radius: 1.25rem;
+  margin-bottom: 1.5rem;
+  padding: clamp(1rem, 4vw, 1.75rem);
+}
+
+.guide-card h2,
+.installed h2 {
+  margin-top: 0;
+}
+
+.platforms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1.25rem 0;
+}
+
+button {
+  cursor: pointer;
+  font: inherit;
+  min-height: 2.75rem;
+}
+
+button:focus-visible {
+  outline: 3px solid var(--rf-purple-700, #4d1979);
+  outline-offset: 3px;
+}
+
+.platforms button {
+  background: #fff;
+  border: 1px solid var(--rf-purple-700, #4d1979);
+  border-radius: 999px;
+  color: var(--rf-purple-700, #4d1979);
+  padding: 0.5rem 0.9rem;
+}
+
+.platforms button[aria-pressed="true"],
+.install-action {
+  background: var(--rf-purple-700, #4d1979);
+  color: #fff;
+  font-weight: 700;
+}
+
+.instructions ol {
+  padding-left: 1.5rem;
+}
+
+.instructions li {
+  margin: 1.25rem 0;
+  padding-left: 0.25rem;
+}
+
+.instructions li::marker {
+  color: var(--rf-purple-700, #4d1979);
+  font-weight: 700;
+}
+
+.instructions h4 {
+  font-size: 1rem;
+  margin: 0.4rem 0;
+}
+
+.instructions p,
+.notice p {
+  line-height: 1.6;
+  margin: 0;
+}
+
+.step-visual {
+  align-items: center;
+  background: var(--rf-lavender-100, #f4eefb);
+  border-radius: 0.6rem;
+  color: var(--rf-purple-700, #4d1979);
+  display: inline-flex;
+  font-size: 1.5rem;
+  height: 2.75rem;
+  justify-content: center;
+  width: 2.75rem;
+}
+
+.step-visual svg {
+  height: 1.5rem;
+  width: 1.5rem;
+}
+
+.install-action {
+  border: 0;
+  border-radius: 999px;
+  padding: 0.65rem 1.5rem;
+}
+
+.install-action:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.action-note,
+.manual-guidance {
+  color: var(--rf-ink-soft, #4f4759);
+  font-size: 0.9rem;
+}
+
+.notice {
+  background: var(--rf-mint-100, #e3f4e8);
+  border-radius: 0.75rem;
+  line-height: 1.6;
+  padding: 1rem;
+}
+
+.faq-item {
+  border-bottom: 1px solid var(--rf-lavender-200, #e2d5f3);
+}
+
+.faq-item h3 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.faq-item button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  display: flex;
+  font-weight: 600;
+  gap: 1rem;
+  justify-content: space-between;
+  padding: 1rem 0;
+  text-align: left;
+  width: 100%;
+}
+
+.faq-item p {
+  line-height: 1.6;
+  margin: 0 0 1.25rem;
+}
