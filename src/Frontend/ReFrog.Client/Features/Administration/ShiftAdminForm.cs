@@ -166,9 +166,22 @@ public sealed class ShiftAdminForm(HttpClient http)
         }
     }
 
+    /// <summary>
+    /// The write, or null when no antiforgery token could be fetched. Nothing has been sent at that point, so the
+    /// caller reports it as not recorded rather than as an unknown outcome (4b1; ADM.md "As built (#111)").
+    /// </summary>
     private async Task<HttpRequestMessage?> WithTokenAsync<T>(HttpMethod method, string path, T body)
     {
-        var token = await AntiforgeryRequests.FetchTokenAsync(http);
+        string? token;
+        try
+        {
+            token = await AntiforgeryRequests.FetchTokenAsync(http);
+        }
+        catch (Exception failure) when (failure is HttpRequestException or JsonException or TaskCanceledException)
+        {
+            return null;
+        }
+
         return string.IsNullOrEmpty(token) ? null : AntiforgeryRequests.Create(method, path, token, body);
     }
 

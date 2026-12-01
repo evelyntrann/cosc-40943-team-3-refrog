@@ -227,6 +227,52 @@ public sealed class ShiftAdminPageTests
         Assert.AreEqual(server.Creates[0], server.Creates[1], "the retry sends the same requestId and details");
     }
 
+    // 4b, 4b1, 4b2 with no antiforgery token: nothing was sent, so ADM.md "As built (#111)" says "not created", and
+    // the retry creates the shift once.
+    [TestMethod]
+    [DataRow(false, DisplayName = "token request refused")]
+    [DataRow(true, DisplayName = "token request dropped")]
+    public async Task AFailedTokenRequestSaysTheShiftWasNotCreatedAndSendsNothing(bool dropped)
+    {
+        var server = new ScriptedServer()
+            .Reply(ScriptedServer.Create, HttpStatusCode.Created, ApiResponse.Success(Created));
+        _ = dropped
+            ? server.Drop(ScriptedServer.Token)
+            : server.Fail(ScriptedServer.Token, HttpStatusCode.ServiceUnavailable, "UNAVAILABLE", "Try again.");
+        using var context = new BunitContext();
+        var cut = await LoadedAsync(context, server);
+        await FillCreateFormAsync(cut);
+
+        await SubmitCreateAsync(cut);
+
+        Assert.AreEqual("The shift was not created. Try again.", Text(CreateAlert(cut)));
+        Assert.IsEmpty(server.Creates, "nothing is sent without a token");
+        Assert.DoesNotContain(Confirmed, cut.Markup);
+        AssertCreateFormKept(cut);
+
+        await SubmitCreateAsync(cut);
+
+        StringAssert.Contains(Text(CreateStatus(cut)), Confirmed);
+        Assert.HasCount(1, server.Creates);
+    }
+
+    // ADM.md "Location default count" with no antiforgery token: nothing was sent, so the save says not saved.
+    [TestMethod]
+    public async Task AFailedTokenRequestSaysTheDefaultWasNotSavedAndSendsNothing()
+    {
+        var server = new ScriptedServer().Drop(ScriptedServer.Token);
+        using var context = new BunitContext();
+        var cut = await LoadedAsync(context, server);
+
+        await EnterAsync(cut, $"#default-{Commons}", "4");
+        await PressAsync(ButtonIn(LocationItem(cut, "King Family Commons"), "Save"));
+
+        Assert.AreEqual("The change was not saved. Try again.",
+            Text(LocationItem(cut, "King Family Commons").QuerySelector(".field-error")!));
+        Assert.IsEmpty(server.StaffingWrites, "nothing is sent without a token");
+        Assert.AreEqual("4", cut.Find($"#default-{Commons}").GetAttribute("value"));
+    }
+
     // ADM.md "Location default count" (client half): saved only on the server's answer; a refusal names the field.
     [TestMethod]
     public async Task SavingALocationDefaultConfirmsItAndARefusalIsShownBesideThatLocation()
@@ -563,14 +609,15 @@ public sealed class ShiftAdminPageTests
 
     /// <summary>
     /// A scripted server for the admin shift routes, answering by method and path. Each route's replies are used in
-    /// order; shift options and the shift list fall back to the fixtures, and the antiforgery token is always served.
+    /// order; shift options and the shift list fall back to the fixtures, and the antiforgery token is served unless a
+    /// test scripts its failure.
     /// </summary>
     private sealed class ScriptedServer : HttpMessageHandler
     {
         public const string Options = "GET /api/v1/admin/shift-options";
         public const string List = "GET /api/v1/admin/shifts";
         public const string Create = "POST /api/v1/admin/shifts";
-        private const string Token = "GET /api/v1/auth/antiforgery";
+        public const string Token = "GET /api/v1/auth/antiforgery";
 
         private readonly Dictionary<string, Queue<Func<Task<HttpResponseMessage>>>> replies = [];
         private int tokens;
@@ -636,7 +683,9 @@ public sealed class ShiftAdminPageTests
             var route = $"{request.Method} {request.RequestUri!.AbsolutePath}";
             if (route == Token)
             {
-                return Json(HttpStatusCode.OK, ApiResponse.Success(new AntiforgeryTokenResponse($"token-{++tokens}")));
+                return replies.TryGetValue(route, out var scripted) && scripted.TryDequeue(out var tokenReply)
+                    ? await tokenReply()
+                    : Json(HttpStatusCode.OK, ApiResponse.Success(new AntiforgeryTokenResponse($"token-{++tokens}")));
             }
 
             if (request.Method != HttpMethod.Get)
