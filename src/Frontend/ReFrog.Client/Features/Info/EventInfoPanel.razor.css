@@ -1,0 +1,192 @@
+.event-card {
+  background: var(--rf-surface);
+  border: 1px solid var(--rf-lavender-200);
+  border-radius: var(--rf-radius-lg);
+  box-shadow: var(--rf-shadow);
+  padding: 1.25rem;
+}
+
+.event-card h2 {
+  font-size: 1.35rem;
+  margin: 0 0 1rem;
+}
+
+/* Two columns: what it is, and the detail. Row headers keep it readable to screen readers. */
+.event-table {
+  border: 1px solid var(--rf-lavender-200, #e2d5f3);
+  border-collapse: separate;
+  border-radius: var(--rf-radius, 0.75rem);
+  border-spacing: 0;
+  overflow: hidden;
+  width: 100%;
+}
+
+.event-table th,
+.event-table td {
+  padding: 0.85rem 1rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.event-table tr + tr th,
+.event-table tr + tr td {
+  border-top: 1px solid var(--rf-lavender-200, #e2d5f3);
+}
+
+.event-table th {
+  background: var(--rf-lavender-100, #f1eafa);
+  color: var(--rf-purple-700, #4d1979);
+  font-size: 0.9rem;
+  font-weight: 700;
+  width: 34%;
+}
+
+.event-table th .event-icon {
+  margin: 0 0.4rem -0.2rem 0;
+}
+
+.event-table td {
+  background: var(--rf-surface, #fff);
+  color: var(--rf-ink, #2a2433);
+  overflow-wrap: anywhere;
+}
+
+.event-table tr:nth-child(even) td {
+  background: var(--rf-lavender-50, #faf7fd);
+}
+
+.event-value {
+  font-weight: 600;
+}
+
+.event-badge {
+  background: var(--rf-mint-100, #e3f4e8);
+  border: 1px solid var(--rf-mint-200, #c9e9d3);
+  border-radius: 999px;
+  color: var(--rf-green-800, #2f6b45);
+  display: inline-block;
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding: 0.15rem 0.7rem;
+}
+
+.event-icon {
+  fill: none;
+  flex: none;
+  height: 1.15rem;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+  width: 1.15rem;
+}
+
+/* Keep the organizers' line breaks in the overview text (UC-INF-view-event-info). */
+.event-table .event-overview {
+  color: var(--rf-ink-soft, #4f4759);
+  line-height: 1.65;
+  white-space: pre-line;
+}
+
+.event-infographic {
+  margin: 1.25rem 0 0;
+}
+
+.event-infographic img {
+  border: 1px solid var(--rf-lavender-200);
+  border-radius: var(--rf-radius);
+  display: block;
+  height: auto;
+  max-width: 100%;
+}
+
+.event-purpose {
+  line-height: 1.65;
+  margin: 0 0 1rem;
+}
+
+.event-notice {
+  align-items: flex-start;
+  border-radius: var(--rf-radius);
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.9rem 1rem;
+}
+
+.event-notice p {
+  margin: 0;
+}
+
+.event-notice-pending {
+  background: var(--rf-mint-100);
+  border: 1px solid var(--rf-mint-200);
+  color: var(--rf-green-800);
+}
+
+.event-notice-pending .event-icon {
+  margin-top: 0.15rem;
+}
+
+.event-notice-error {
+  background: var(--rf-error-bg);
+  border: 1px solid var(--rf-error-border);
+  color: var(--rf-error-ink);
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.event-retry {
+  background: var(--rf-purple-700, #4d1979);
+  border: none;
+  border-radius: 999px;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  min-height: 2.75rem;
+  padding: 0.55rem 1.25rem;
+}
+
+.event-retry:hover {
+  background: var(--rf-purple-800, #3b135c);
+}
+
+.event-loading {
+  align-items: center;
+  color: var(--rf-ink-soft);
+  display: flex;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.event-spinner {
+  animation: event-spin 0.8s linear infinite;
+  border: 2px solid var(--rf-lavender-200);
+  border-radius: 50%;
+  border-top-color: var(--rf-purple-700);
+  flex: none;
+  height: 1.1rem;
+  width: 1.1rem;
+}
+
+@keyframes event-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .event-spinner {
+    animation: none;
+  }
+}
+
+@media (min-width: 36rem) {
+  .event-card {
+    padding: 1.75rem;
+  }
+
+  .event-table th {
+    width: 11rem;
+  }
+}

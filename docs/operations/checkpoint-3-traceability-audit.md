@@ -81,7 +81,7 @@ The [OpenShiftsForm](../../src/Frontend/ReFrog.Client/Features/Volunteer/OpenShi
 
 ## Shift management
 
-`UC-ADM-manage-shifts` remains In progress / Partial. [PR #135](https://github.com/evelyntrann/cosc-40943-team-3-refrog/pull/135) is open and its extension 6a implementation is outside the audited source.
+`UC-ADM-manage-shifts` remains In progress / Partial. [PR #135](https://github.com/evelyntrann/cosc-40943-team-3-refrog/pull/135) is open and its extension 6a implementation is outside the audited source. *Superseded:* #135 merged on 2026-11-21; see [the #159 follow-up](#shift-management-after-135-and-159).
 
 | Flow | Passing test evidence | Coverage limit |
 |---|---|---|
@@ -95,7 +95,7 @@ Supplementary evidence includes [AdministratorWritesWithoutAValidAntiforgeryToke
 
 ## Event information
 
-`UC-INF-view-event-info` is Built / Partial. Its [INF design test list](../design/INF.md#tests) includes the page output, while the existing client tests exercise view state.
+`UC-INF-view-event-info` is Built / Partial. Its [INF design test list](../design/INF.md#tests) includes the page output, while the existing client tests exercise view state. *Superseded:* the rendered-output gaps below are closed in [the #159 follow-up](#event-information-after-159).
 
 | Flow | Passing test evidence | Coverage limit |
 |---|---|---|
@@ -123,3 +123,55 @@ PRs #122, #135, #137, #138, and #140 were open when this audit checked GitHub. T
 ## Remaining work and completion claim
 
 The matrix audit can be reviewed with the named gaps. Registration, sign-in, recovery, volunteer sign-up, shift management, and event information retain Partial verification. Passing existing tests does not close these gaps. The code corrections in #143, #144, and #145, missing tests, and outstanding design dependencies remain follow-up work. Human approval and merge of the audit PR are still required before the updated matrix is evidence on main.
+
+## Follow-up for #159 (2026-11-30)
+
+This section extends the audit to `main` at `06bd2ce` plus the changes in [#159](https://github.com/evelyntrann/cosc-40943-team-3-refrog/issues/159), for the three use cases the issue names. The sections above stay as they were at `ede1859`. The new tests are rendered Blazor component tests (bUnit, approved in #131/#132) and two log-capture server tests; one client defect found by the rendered tests is fixed. Pull request #160's [CI run](https://github.com/evelyntrann/cosc-40943-team-3-refrog/actions/runs/46558896229) (.NET 10, SQL Server 2022, commit `583cd12`) passed 290 server tests and 148 client tests with no failures. One server test was skipped: `SendsMessageToMailpitWhenConfigured`, which needs Mailpit and is unrelated to these use cases. The client suite also passed 20 repeated local runs.
+
+### Shift management after #135 and #159
+
+`UC-ADM-manage-shifts` is Built / Partial. Only 6a2 is unverified, because it waits for the client (`OI-34`). The design test list is in [ADM.md](../design/ADM.md#tests).
+
+| Flow | Server evidence | Page evidence |
+|---|---|---|
+| Main | [AdministratorCreatesAShiftThatOpensForSignup, ShiftOptionsShowTheCurrentEventItsLocationsHoursAndDefaults](../../tests/ReFrog.Server.Tests/Administration/AdminShiftEndpointTests.cs) | [LoadedOptionsShowEachLocationWithItsHoursAndDefaultCount, CreatedShiftIsConfirmedAsOpenForSignupOnlyAfterTheServerAnswers](../../tests/ReFrog.Client.Tests/Administration/ShiftAdminPageTests.cs) |
+| 2a | [SignedOutAndNonAdministratorCallersAreRefusedAndNothingIsStored, AdministratorWhoseRoleWasRemovedIsRefusedOnTheNextRequest, UnreadableRoleStateIsUnavailableNotAGuess](../../tests/ReFrog.Server.Tests/Administration/AdminShiftEndpointTests.cs), [SignedOutAndNonAdministratorCallersGetNoShifts](../../tests/ReFrog.Server.Tests/Administration/AdminShiftListEndpointTests.cs), [SignedOutAndNonAdministratorCallersSeeNoVolunteers](../../tests/ReFrog.Server.Tests/Administration/AdminShiftImpactEndpointTests.cs), [SignedOutNonAdministratorAndMissingTokenWritesAreRefused](../../tests/ReFrog.Server.Tests/Administration/AdminShiftChangeEndpointTests.cs) | [ARefusedCallerSeesTheServersMessageAndNoShiftControls, OptionsThatCannotBeServedShowWhyAndOfferNoShiftControls](../../tests/ReFrog.Client.Tests/Administration/ShiftAdminPageTests.cs) |
+| 4a | [InvalidDetailsNameOnlyTheirFieldsAndStoreNothing (includes the spring-forward time), AValueOfTheWrongTypeIsNamedAsItsField](../../tests/ReFrog.Server.Tests/Administration/AdminShiftEndpointTests.cs) | [RefusedDetailsShowEachMessageBesideItsFieldAndKeepEverythingEntered](../../tests/ReFrog.Client.Tests/Administration/ShiftAdminPageTests.cs) |
+| 4b | [StoreFailureReportsNotRecordedAndARetryCreatesExactlyOneShift](../../tests/ReFrog.Server.Tests/Administration/AdminShiftEndpointTests.cs) | [ANotRecordedReplySaysTheShiftWasNotCreatedAndTheRetryReusesTheRequest, ADroppedResponseIsReportedAsUnconfirmedAndTheRetryReusesTheRequest, AFailedTokenRequestSaysTheShiftWasNotCreatedAndSendsNothing, AFailedTokenRequestSaysTheDefaultWasNotSavedAndSendsNothing](../../tests/ReFrog.Client.Tests/Administration/ShiftAdminPageTests.cs) |
+| 6a shift list | [AdministratorSeesTheCurrentEventsShiftsWithHeldCounts, NoCurrentEventIsRefused, UnreadableAssignmentsAreUnavailableNotAZeroCount](../../tests/ReFrog.Server.Tests/Administration/AdminShiftListEndpointTests.cs) | [ListedShiftTimesShowInCentralTimeOnATwelveHourClock](../../tests/ReFrog.Client.Tests/Administration/ShiftAdminPageTests.cs) |
+| 6a1 | [PreviewOfMovingAHeldShiftNamesItsVolunteersAndChangesNothing, PreviewOfRemovingAHeldShiftNamesItsVolunteersAndIsNotPermitted, AnOutOfDateVersionIsRefusedAndABadOneNamesTheField](../../tests/ReFrog.Server.Tests/Administration/AdminShiftImpactEndpointTests.cs) | [ReviewingAChangeShowsTheAffectedVolunteersBeforeAnyConfirm, ARefusedReviewShowsTheVolunteersAndTheReasonAndOffersNoConfirm, RemovingAShiftWithVolunteersShowsThemAndOffersNoConfirm](../../tests/ReFrog.Client.Tests/Administration/ShiftAdminPageTests.cs) |
+| 6a guarded change | [MovingOrRemovingAHeldShiftIsRefusedAndChangesNothing, ACountAtOrAboveHeldSavesWithOneAuditEntryAndLeavesVolunteersAlone, ACountBelowHeldIsRefusedAndNamesTheField, AShiftWithNoAssignmentsIsRemovedWithOneAuditEntry, RemovalIsRefusedWhileCancelledOrDeniedAssignmentsAreOnRecord, AVolunteerWhoSignsUpAfterThePreviewStopsTheEditFromSaving, AnEditThatChangesNothingStoresNothingAndRecordsNoAuditEntry, AStoreFailureIsNotRecordedChangesNothingAndCanBeRetried, AConcurrentCapacityCutAndSignUpNeverOverbookTheShift](../../tests/ReFrog.Server.Tests/Administration/AdminShiftChangeEndpointTests.cs) | [ConfirmingAPermittedChangeSendsTheReviewedVersionAndReloadsTheList, RemovingAShiftWithNoVolunteersSaysSoAndDeletesWithTheVersion, ALostChangeResponseIsReportedAsUnconfirmedAndTheListIsReadAgain](../../tests/ReFrog.Client.Tests/Administration/ShiftAdminPageTests.cs) |
+| 6a2 | Not built: waits for `OI-34` | Not built |
+| Audit/privacy | Audit entries asserted in the create, default and 6a tests above; [APreviewShowsTheAffectedEmailsButLogsNone](../../tests/ReFrog.Server.Tests/Administration/AdminShiftImpactEndpointTests.cs) | |
+
+The concurrency row uses VOL's real `AssignmentService.SignUpAsync`, so the shift-lock contract with `UC-VOL-signup` is exercised. **Defect fixed in #159:** when the antiforgery token request failed, nothing was sent, yet `ShiftAdminForm` reported an unknown outcome for a create and for a location default. It now reports "not created" / "not saved", as ADM.md "As built (#111)" requires and `ShiftChangeForm` already did for edits.
+
+### Event dashboard
+
+`UC-ADM-view-dashboard` was built in #137 (issue #136), after the audited revision. It is In progress / Partial because step 3's donation and shopping counts wait for `UC-DON-log-donation` and `UC-SHP-log-item-taken` ([#158](https://github.com/evelyntrann/cosc-40943-team-3-refrog/issues/158)). The page says those counts are not recorded yet and shows no figure for them.
+
+| Flow | Server evidence | Page evidence |
+|---|---|---|
+| Main, steps 1–3 (volunteer coverage) | [AdministratorSeesEveryLocationWithItsVolunteerCoverage](../../tests/ReFrog.Server.Tests/Administration/AdminDashboardEndpointTests.cs), status accuracy in [HeldCountsIncludeActiveAndPendingOnly, CountsKeepActiveAndPendingApartAndLeaveOutReleasedSlots](../../tests/ReFrog.Server.Tests/Volunteer/AssignmentQueryServiceTests.cs) | [DonationAndShoppingCountsAreSaidToBeNotRecordedAndNoFigureIsShown](../../tests/ReFrog.Client.Tests/Administration/AdminDashboardPageTests.cs) |
+| Main, step 4 | | [ALocationWithAnUnfilledShiftIsHighlightedAndACoveredOneIsNot, PendingSignUpsAreShownApartFromApprovedOnes, ShiftTimesReadInCentralTimeOnATwelveHourClock](../../tests/ReFrog.Client.Tests/Administration/AdminDashboardPageTests.cs) |
+| 2a | [SignedOutAndNonAdministratorCallersGetNoDashboard](../../tests/ReFrog.Server.Tests/Administration/AdminDashboardEndpointTests.cs); removed and unreadable roles in [AdministratorWhoseRoleWasRemovedIsRefusedOnTheNextRequest, UnreadableRoleStateIsUnavailableNotAGuess](../../tests/ReFrog.Server.Tests/Administration/AdminShiftEndpointTests.cs) | [ARefusedCallerSeesTheServersMessageAndNoDashboard](../../tests/ReFrog.Client.Tests/Administration/AdminDashboardPageTests.cs) |
+| 3a | [LocationsWithNoActivityStayOnTheDashboard](../../tests/ReFrog.Server.Tests/Administration/AdminDashboardEndpointTests.cs) | [EveryLocationIsShownAndThoseWithoutActivityAreLabelledNotOmitted](../../tests/ReFrog.Client.Tests/Administration/AdminDashboardPageTests.cs) |
+| Source outage | [UnreadableAssignmentsMakeTheDashboardUnavailableNotZero](../../tests/ReFrog.Server.Tests/Administration/AdminDashboardEndpointTests.cs) | [AnUnavailableSourceShowsNoDataAndTryAgainRecovers](../../tests/ReFrog.Client.Tests/Administration/AdminDashboardPageTests.cs) |
+| No current event | [NoCurrentEventIsRefused](../../tests/ReFrog.Server.Tests/Administration/AdminDashboardEndpointTests.cs) | Not asserted on the page |
+| Audit/privacy | [TheDashboardNamesNoVolunteer, ASuccessfulDashboardReadLogsNoVolunteerEmail](../../tests/ReFrog.Server.Tests/Administration/AdminDashboardEndpointTests.cs) | |
+
+The log tests capture every level and category, stricter than the app's configured filters. Each first asserts that the capture holds the request's own entries, so an empty log cannot pass.
+
+### Event information after #159
+
+`UC-INF-view-event-info` is Built / Verified. Every row of its [INF design test list](../design/INF.md#tests) maps to a passing assertion.
+
+| Flow | Server evidence | Page evidence |
+|---|---|---|
+| Main | [AnonymousCallerGetsTheActiveEvent](../../tests/ReFrog.Server.Tests/Info/EventInfoEndpointTests.cs), [ActiveEventReturnsItsDatesHoursAndOverview](../../tests/ReFrog.Server.Tests/Info/InfoServiceTests.cs) | [ActiveEventShowsItsYearDatesDailyHoursAndOverview, ActiveEventWithoutAnInfographicShowsNoImage](../../tests/ReFrog.Client.Tests/Info/EventInfoPanelTests.cs) |
+| 2a | [NoEventReturnsOffSeason, PlannedClosedAndArchivedEventsAreNotShownAsActive](../../tests/ReFrog.Server.Tests/Info/EventInfoEndpointTests.cs), [NoActiveEventReturnsOffSeasonWithoutEventFields](../../tests/ReFrog.Server.Tests/Info/InfoServiceTests.cs) | [OffSeasonShowsThePurposeAndThatDatesArePending](../../tests/ReFrog.Client.Tests/Info/EventInfoPanelTests.cs) |
+| Event invariants | [SecondActiveEventIsRejected, EventEndingBeforeItStartsIsRejected](../../tests/ReFrog.Server.Tests/Info/EventInfoEndpointTests.cs) | |
+| Failure and retry | [StoreFailureReturnsTheSharedUnexpectedError](../../tests/ReFrog.Server.Tests/Info/EventInfoEndpointTests.cs) | [FailedLoadShowsAnAlertAndTryAgainRecovers](../../tests/ReFrog.Client.Tests/Info/EventInfoPanelTests.cs), and view state in [EventInfoViewTests](../../tests/ReFrog.Client.Tests/Info/EventInfoViewTests.cs) |
+| Unauthenticated access | [AnonymousCallerGetsTheActiveEvent, EventInfoStaysPublicWhenSignInIsRequiredByDefault](../../tests/ReFrog.Server.Tests/Info/EventInfoEndpointTests.cs) | |
+
+**Release blocker:** the 2a1 text is placeholder wording until the client answers `OI-27`; `OffSeasonShowsThePurposeAndThatDatesArePending` must change with it. **Open for the team:** the use case's Associated Information types the overview as "Rich text", while INF.md's data model stores `campusOverview` as a string and the panel shows plain text. The code follows the design.
