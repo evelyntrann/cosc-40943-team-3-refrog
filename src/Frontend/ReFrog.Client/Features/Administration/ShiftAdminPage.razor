@@ -8,6 +8,7 @@
 <header class="page-head">
     <p class="eyebrow">Administration</p>
     <h1>Manage volunteer shifts</h1>
+    <p class="page-lead">Set how many volunteers each location needs, then create the shifts volunteers sign up for.</p>
 </header>
 
 @if (loading)
@@ -30,10 +31,45 @@ else if (form.Options is { } options)
         <span class="event-zone">All times are Central time.</span>
     </p>
 
+    @* Counts of what this page already loaded; nothing new is fetched. *@
+    <dl class="stats">
+        <div class="stat">
+            <dt>
+                <svg class="stat-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></svg>
+                Locations
+            </dt>
+            <dd>@options.Locations.Count</dd>
+        </div>
+        <div class="stat">
+            <dt>
+                <svg class="stat-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12l5 5L20 6" /></svg>
+                Defaults set
+            </dt>
+            <dd>@DefaultsSet(options) <span class="stat-of">of @options.Locations.Count</span></dd>
+        </div>
+        <div class="stat">
+            <dt>
+                <svg class="stat-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+                Shifts
+            </dt>
+            <dd>@changes.Shifts.Count</dd>
+        </div>
+        <div class="stat">
+            <dt>
+                <svg class="stat-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3.5" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 0 1 0 7M21 20c0-2.6-1.6-4.8-4-5.6" /></svg>
+                Spots filled
+            </dt>
+            <dd>@changes.Shifts.Sum(x => x.HeldCount) <span class="stat-of">of @changes.Shifts.Sum(x => x.RequiredCount)</span></dd>
+        </div>
+    </dl>
+
     <section class="panel" aria-labelledby="defaults-heading">
         <div class="panel-head">
-            <h2 id="defaults-heading">Volunteers needed per location</h2>
-            <p class="hint">Each new shift at a location starts with this number. Changing it does not change shifts already created.</p>
+            <span class="step" aria-hidden="true">1</span>
+            <div>
+                <h2 id="defaults-heading">Volunteers needed per location</h2>
+                <p class="hint">Each new shift at a location starts with this number. Changing it does not change shifts already created.</p>
+            </div>
         </div>
         @if (options.Locations.Count == 0)
         {
@@ -45,12 +81,22 @@ else if (form.Options is { } options)
                 var id = location.LocationId;
                 <li class="row">
                     <div class="row-main">
-                        <h3>@location.Name @(location.Status == "CLOSED" ? "(closed)" : "")</h3>
+                        <div class="row-title">
+                            <h3>@location.Name @(location.Status == "CLOSED" ? "(closed)" : "")</h3>
+                            @if (location.DefaultRequiredCount is { } saved)
+                            {
+                                <span class="chip chip-set">@saved per shift</span>
+                            }
+                            else
+                            {
+                                <span class="chip chip-unset">Not set</span>
+                            }
+                        </div>
                         <p class="hint">@OpeningHoursText.Describe(location.OperatingHours)</p>
                     </div>
                     <div class="row-action">
                         <label for="default-@id">Volunteers needed</label>
-                        <input id="default-@id" type="number" min="1" @bind="form.DefaultInputs[id]" />
+                        <input id="default-@id" type="number" min="1" placeholder="Not set" @bind="form.DefaultInputs[id]" />
                         <button type="button" class="button button-secondary button-small" @onclick="() => SaveDefaultAsync(id)">Save</button>
                     </div>
                     @if (form.DefaultError(id) is { } defaultError)
@@ -68,8 +114,11 @@ else if (form.Options is { } options)
 
     <section class="panel" aria-labelledby="create-heading">
         <div class="panel-head">
-            <h2 id="create-heading">Create a shift</h2>
-            <p class="hint">The date must fall within the event, and the times within the location's opening hours.</p>
+            <span class="step" aria-hidden="true">2</span>
+            <div>
+                <h2 id="create-heading">Create a shift</h2>
+                <p class="hint">The date must fall within the event, and the times within the location's opening hours.</p>
+            </div>
         </div>
         <form class="create-form" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
             <div class="field-group field-wide">
@@ -81,12 +130,20 @@ else if (form.Options is { } options)
                         <option value="@location.LocationId">@location.Name @(location.Status == "CLOSED" ? "(closed)" : "")</option>
                     }
                 </select>
+                @if (ChosenLocation(options) is { } chosen)
+                {
+                    <p class="choice-info">
+                        <span><strong>Open:</strong> @OpeningHoursText.Describe(chosen.OperatingHours)</span>
+                        <span><strong>Default:</strong> @(chosen.DefaultRequiredCount is { } count ? $"{count} per shift" : "not set, so enter a number below")</span>
+                    </p>
+                }
                 <FieldMessage Text="@form.FieldError("locationId")" />
             </div>
 
             <div class="field-group">
                 <label for="shift-date">Date</label>
-                <input id="shift-date" type="date" value="@form.Date" @onchange="e => form.Date = e.Value?.ToString() ?? string.Empty" />
+                @* min and max only guide the date picker; the server's date check is the one that counts (§8.2.5). *@
+                <input id="shift-date" type="date" min="@IsoDate(options.Event.StartDate)" max="@IsoDate(options.Event.EndDate)" value="@form.Date" @onchange="e => form.Date = e.Value?.ToString() ?? string.Empty" />
                 <FieldMessage Text="@form.FieldError("date")" />
             </div>
 
@@ -104,7 +161,7 @@ else if (form.Options is { } options)
 
             <div class="field-group">
                 <label for="shift-count">Volunteers needed</label>
-                <input id="shift-count" type="number" min="1" placeholder="Location's number" @bind="form.RequiredCount" />
+                <input id="shift-count" type="number" min="1" placeholder="@CountPlaceholder(options)" @bind="form.RequiredCount" />
                 <p class="hint">Leave blank to use the location's number.</p>
                 <FieldMessage Text="@form.FieldError("requiredCount")" />
             </div>
@@ -131,8 +188,11 @@ else if (form.Options is { } options)
 
     <section class="panel" aria-labelledby="shifts-heading">
         <div class="panel-head">
-            <h2 id="shifts-heading">Shifts</h2>
-            <p class="hint">Review a change to see which volunteers it affects before you confirm it.</p>
+            <span class="step" aria-hidden="true">3</span>
+            <div>
+                <h2 id="shifts-heading">Shifts <span class="count-pill" aria-hidden="true">@changes.Shifts.Count</span></h2>
+                <p class="hint">Review a change to see which volunteers it affects before you confirm it.</p>
+            </div>
         </div>
 
         @if (changes.Confirmation is { } confirmation)
@@ -151,13 +211,22 @@ else if (form.Options is { } options)
         }
         else if (changes.Shifts.Count == 0)
         {
-            <p class="empty">No shifts have been created yet.</p>
+            <div class="empty-state">
+                <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5" /></svg>
+                <p>No shifts have been created yet.</p>
+                <p class="hint">Create the first one in step 2.</p>
+            </div>
         }
 
         <ul class="rows">
             @foreach (var listed in changes.Shifts)
             {
                 <li class="row shift-row">
+                    <div class="cal" aria-hidden="true">
+                        <span class="cal-month">@Local(listed.StartsAt).ToString("MMM", System.Globalization.CultureInfo.InvariantCulture)</span>
+                        <span class="cal-day">@Local(listed.StartsAt).Day</span>
+                        <span class="cal-weekday">@Local(listed.StartsAt).ToString("ddd", System.Globalization.CultureInfo.InvariantCulture)</span>
+                    </div>
                     <div class="row-main">
                         <h3>@listed.LocationName</h3>
                         <p class="hint">@When(listed)</p>
@@ -165,6 +234,7 @@ else if (form.Options is { } options)
                     <div class="row-fill">
                         <p class="fill-text">@listed.HeldCount of @listed.RequiredCount volunteers signed up</p>
                         <span class="fill-bar" aria-hidden="true"><span style="width: @FillPercent(listed)%"></span></span>
+                        <span class="chip @(listed.HeldCount >= listed.RequiredCount ? "chip-set" : "chip-unset")">@NeedText(listed)</span>
                     </div>
                     <div class="row-action">
                         <button type="button" class="button button-secondary button-small" disabled="@changes.Busy" @onclick="() => changes.BeginEdit(listed)">Edit</button>
@@ -289,6 +359,22 @@ else if (form.Options is { } options)
 
     private static string When(ManagedShift shift) =>
         $"{EventTime.FormatInstant(shift.StartsAt)} to {EventTime.FormatTime(TimeOnly.FromDateTime(EventTime.ToEventLocal(shift.EndsAt).DateTime))}";
+
+    private ShiftOptionsLocation? ChosenLocation(ShiftOptionsResponse options) =>
+        Guid.TryParse(form.LocationChoice, out var id) ? options.Locations.FirstOrDefault(x => x.LocationId == id) : null;
+
+    private string CountPlaceholder(ShiftOptionsResponse options) =>
+        ChosenLocation(options)?.DefaultRequiredCount is { } count ? $"Default: {count}" : "Location's number";
+
+    private static int DefaultsSet(ShiftOptionsResponse options) =>
+        options.Locations.Count(x => x.DefaultRequiredCount is not null);
+
+    private static string IsoDate(DateOnly date) => date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static DateTimeOffset Local(DateTimeOffset instant) => EventTime.ToEventLocal(instant);
+
+    private static string NeedText(ManagedShift shift) =>
+        shift.HeldCount >= shift.RequiredCount ? "Full" : $"Needs {shift.RequiredCount - shift.HeldCount} more";
 
     // Width of the decorative fill bar; the count itself is in the text beside it.
     private static string FillPercent(ManagedShift shift) =>
