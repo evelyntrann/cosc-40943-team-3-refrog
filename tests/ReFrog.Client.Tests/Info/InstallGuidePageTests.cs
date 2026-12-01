@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http.Json;
 using System.Reflection;
 using Bunit;
 using Microsoft.AspNetCore.Authorization;
@@ -6,6 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 using ReFrog.Client.Features.Info;
 using ReFrog.Client.Layout;
+using ReFrog.Contracts.Api;
+using ReFrog.Contracts.Authentication;
 
 namespace ReFrog.Client.Tests.Info;
 
@@ -17,6 +21,8 @@ public sealed class InstallGuidePageTests
     public void AndroidWithCapturedPromptSelectsDeviceAndOffersInstallWithoutAnAccount()
     {
         using var context = new BunitContext();
+        // MainLayout's navigation reads the session (#172); a visitor without an account is signed out.
+        context.Services.AddSingleton(SignedOutSession.Client());
         var bridge = new BrowserBridge(new("ANDROID", "CHROME", IsPromptAvailable: true));
         var cut = Render(context, bridge);
         Assert.AreEqual("true", cut.Find("[data-platform=ANDROID]").GetAttribute("aria-pressed"));
@@ -251,6 +257,22 @@ public sealed class InstallGuidePageTests
         var cut = context.Render<InstallGuidePage>();
         cut.WaitForAssertion(() => Assert.IsTrue(bridge.SubscriptionAttempted));
         return cut;
+    }
+
+    /// <summary>Answers the navigation's <c>GET /api/v1/me/session</c> as signed out (#172).</summary>
+    private sealed class SignedOutSession : HttpMessageHandler
+    {
+        public static HttpClient Client() => new(new SignedOutSession()) { BaseAddress = new Uri("https://localhost/") };
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.AreEqual("GET /api/v1/me/session", $"{request.Method} {request.RequestUri!.AbsolutePath}");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                Content = JsonContent.Create(ApiResponse.Failure<CurrentSessionResponse>(
+                    new ApiError(ApiErrorCategory.Authorization, "AUTHENTICATION_REQUIRED", "Sign in to continue."))),
+            });
+        }
     }
 
     private sealed class BrowserBridge(InstallEnvironment snapshot) : IJSRuntime
