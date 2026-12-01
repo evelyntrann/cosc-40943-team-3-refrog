@@ -3,16 +3,18 @@
 -- Adds one ACTIVE move-out event and seven donation locations so UC-INF-view-event-info shows its main flow and
 -- UC-ADM-manage-shifts and UC-ADM-view-dashboard have sites to schedule and cover. Only one event can be current
 -- (IX_ReFrogEvents_CurrentEvent), so the "many" here are the event's locations, not events. The dates, the closing
--- time, the addresses, and the five residence-hall sites and their days are samples, not confirmed event details:
--- say so when presenting. Facts taken from the requirements:
+-- time, and the five residence-hall sites and their days are samples, not confirmed event details: say so when
+-- presenting. Each site's address is only "TCU campus, Fort Worth, TX", and its map link is a Google Maps search
+-- for the building's name, so no street address or coordinates are invented. Facts taken from the requirements:
 --   - the event runs Monday through Saturday of finals week, starting around 2 p.m. (vision-and-scope.md)
 --   - ReFrog ran seven donation locations in its last event (vision-and-scope.md)
 --   - King Family Commons is open Monday to Saturday; Greek Village Monday and Tuesday only (INF.md, 2026-10-02)
 --   - what ReFrog collects and who may shop (vision-and-scope.md)
 -- Per-location volunteer counts are not seeded: the administrator sets them on /admin/shifts during the demo.
 --
--- Safe to run again: each row is added only if it is missing, and the event's hours and overview text are
--- refreshed to the values below (its status is left as it is). It refuses if another current event exists.
+-- Safe to run again: each row is added only if it is missing, and the event's hours and overview text and the
+-- sites' addresses and map links are refreshed to the values below (statuses are left as they are). It refuses if
+-- another current event exists.
 --
 -- Run from the repository root, with SA_PASSWORD set to the local container's password:
 --   docker exec -i refrog-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$SA_PASSWORD" -C -d ReFrogDev -b < scripts/demo-seed.sql
@@ -60,10 +62,20 @@ INSERT INTO @Locations (Id, Name, OpenDays) VALUES
     ('DE400000-0000-0000-0000-000000000106', N'Milton Daniel Hall', @AllWeek),
     ('DE400000-0000-0000-0000-000000000107', N'Moncrief Hall', @AllWeek);
 
+DECLARE @CampusAddress nvarchar(500) = N'TCU campus, Fort Worth, TX';
+
 INSERT INTO info.DonationLocations (Id, EventId, Name, Address, Status)
-SELECT l.Id, @EventId, l.Name, N'Address to be confirmed (demo data)', 'OPEN'
+SELECT l.Id, @EventId, l.Name, @CampusAddress, 'OPEN'
 FROM @Locations l
 WHERE NOT EXISTS (SELECT 1 FROM info.DonationLocations x WHERE x.Id = l.Id);
+
+-- "Open in Maps" searches for the building by name (the app accepts an https map pin when a site has no coordinates).
+UPDATE x
+SET Address = @CampusAddress,
+    MapPinUrl = N'https://www.google.com/maps/search/?api=1&query='
+        + REPLACE(REPLACE(l.Name + N', TCU, Fort Worth, TX', N',', N'%2C'), N' ', N'+')
+FROM info.DonationLocations x
+JOIN @Locations l ON l.Id = x.Id;
 
 INSERT INTO info.LocationSchedules (Id, LocationId, DayOfWeek, OpenTime, CloseTime)
 SELECT NEWID(), l.Id, d.value, '14:00', '18:00'
