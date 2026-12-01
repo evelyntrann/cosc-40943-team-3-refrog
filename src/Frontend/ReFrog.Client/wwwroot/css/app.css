@@ -40,7 +40,28 @@ body {
   min-height: 100vh;
   color: var(--rf-ink);
   line-height: 1.55;
-  background: linear-gradient(var(--rf-lavender-50), var(--rf-mint-50));
+  /*
+   * Soft lavender and mint washes behind the white cards; decorative only. Page text on the darkest point keeps at
+   * least 4.5:1 contrast (UI-wcag-aa). Fixed, so long pages do not stretch them; phones that ignore "fixed" scroll them.
+   */
+  background-color: var(--rf-lavender-50);
+  background-image:
+    radial-gradient(
+      60rem 40rem at 0% 0%,
+      rgba(206, 184, 240, 0.45),
+      transparent 70%
+    ),
+    radial-gradient(
+      50rem 35rem at 100% 10%,
+      rgba(178, 226, 196, 0.45),
+      transparent 70%
+    ),
+    radial-gradient(
+      55rem 40rem at 60% 100%,
+      rgba(226, 213, 243, 0.55),
+      transparent 70%
+    );
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
 }
 
