@@ -126,7 +126,7 @@ The matrix audit can be reviewed with the named gaps. Registration, sign-in, rec
 
 ## Follow-up for #159 (2026-11-30)
 
-This section extends the audit to `main` at `06bd2ce` plus the changes in [#159](https://github.com/evelyntrann/cosc-40943-team-3-refrog/issues/159), for the three use cases the issue names. The sections above stay as they were at `ede1859`. The new tests are rendered Blazor component tests (bUnit, approved in #131/#132) and two log-capture server tests; one client defect found by the rendered tests is fixed. Client: 148 tests passed locally, and 20 repeated runs all passed. Server tests need SQL Server; their evidence is the pull request's CI run against SQL Server 2022.
+This section extends the audit to `main` at `06bd2ce` plus the changes in [#159](https://github.com/evelyntrann/cosc-40943-team-3-refrog/issues/159), for the three use cases the issue names. The sections above stay as they were at `ede1859`. The new tests are rendered Blazor component tests (bUnit, approved in #131/#132) and two log-capture server tests; one client defect found by the rendered tests is fixed. Pull request #160's [CI run](https://github.com/evelyntrann/cosc-40943-team-3-refrog/actions/runs/46558896229) (.NET 10, SQL Server 2022, commit `583cd12`) passed 290 server tests and 148 client tests with no failures. One server test was skipped: `SendsMessageToMailpitWhenConfigured`, which needs Mailpit and is unrelated to these use cases. The client suite also passed 20 repeated local runs.
 
 ### Shift management after #135 and #159
 
