@@ -11,7 +11,7 @@
 
     @if (view.Loading)
     {
-        <p class="locations-loading" role="status"><span class="locations-spinner" aria-hidden="true"></span>Loading locations…</p>
+        <LoadingPlaceholder Label="Loading locations…" Lines="5" />
     }
     else if (view.Unavailable)
     {

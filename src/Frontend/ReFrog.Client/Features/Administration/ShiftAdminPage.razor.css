@@ -28,10 +28,6 @@ h1 {
   max-width: 38rem;
 }
 
-.loading {
-  color: var(--rf-ink-soft, #4f4759);
-}
-
 .event-bar {
   align-items: center;
   background: var(--rf-lavender-100, #f1eafa);
@@ -310,6 +306,10 @@ h1 {
 
 .row:nth-child(even) {
   background: var(--rf-lavender-50, #faf7fd);
+}
+
+.row:hover {
+  background: var(--rf-lavender-100, #f1eafa);
 }
 
 .row h3 {

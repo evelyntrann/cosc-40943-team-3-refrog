@@ -1,0 +1,34 @@
+@* A loading state shaped like the content it stands for. Screen readers hear the label once (role="status"); the grey
+   blocks are decorative and stop pulsing when the reader prefers reduced motion. *@
+<div class="placeholder @(Card ? "placeholder-card" : null)" role="status">
+    <span class="visually-hidden">@Label</span>
+    <div class="placeholder-shapes" aria-hidden="true">
+        @if (Heading)
+        {
+            <span class="placeholder-line placeholder-heading"></span>
+        }
+        @for (var line = 0; line < Lines; line++)
+        {
+            <span class="placeholder-line" style="width: @Widths[line % Widths.Length]"></span>
+        }
+    </div>
+</div>
+
+@code {
+    private static readonly string[] Widths = ["100%", "86%", "64%", "92%", "72%"];
+
+    /// <summary>What is loading, read to screen readers, for example "Loading event information…".</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    [Parameter]
+    public int Lines { get; set; } = 3;
+
+    /// <summary>Starts with a wider bar, like a section heading.</summary>
+    [Parameter]
+    public bool Heading { get; set; }
+
+    /// <summary>Draws the placeholder as a white card, for pages whose content is a card.</summary>
+    [Parameter]
+    public bool Card { get; set; }
+}

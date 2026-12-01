@@ -91,6 +91,44 @@ html {
   outline-offset: 2px;
 }
 
+/* Feedback when pointing at or pressing controls. */
+input:hover:not([disabled]),
+select:hover:not([disabled]) {
+  border-color: var(--rf-purple-700);
+}
+
+/* Motion only for readers who have not asked for less of it (WCAG 2.3.3). */
+@media (prefers-reduced-motion: no-preference) {
+  a,
+  button,
+  input,
+  select,
+  summary,
+  .rf-lift {
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease,
+      box-shadow 0.2s ease,
+      color 0.15s ease,
+      transform 0.2s ease;
+  }
+
+  button:not([disabled]):active,
+  .button:active,
+  .action:active,
+  .hero-action:active,
+  .nav-button:active {
+    transform: translateY(1px);
+  }
+
+  /* Cards that hold a page's actions rise a little under the pointer or keyboard focus. */
+  .rf-lift:hover,
+  .rf-lift:focus-within {
+    box-shadow: 0 12px 28px rgba(46, 26, 71, 0.12);
+    transform: translateY(-2px);
+  }
+}
+
 a,
 .btn-link {
   color: var(--rf-purple-700);

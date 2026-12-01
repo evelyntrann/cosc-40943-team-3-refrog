@@ -6,7 +6,7 @@
 
     @if (view.Loading)
     {
-        <p class="event-loading" role="status"><span class="event-spinner" aria-hidden="true"></span>Loading event information…</p>
+        <LoadingPlaceholder Label="Loading event information…" Lines="5" />
     }
     else if (view.Unavailable)
     {
