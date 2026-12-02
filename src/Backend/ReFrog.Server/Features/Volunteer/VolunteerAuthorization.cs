@@ -5,7 +5,7 @@ using ReFrog.Server.Features.Authentication.Persistence;
 
 namespace ReFrog.Server.Features.Volunteer;
 
-public sealed record VolunteerActor(Guid AccountId, bool HoldsVolunteerRole);
+public sealed record VolunteerActor(Guid AccountId);
 
 public sealed record VolunteerAccess(VolunteerActor? Actor, int StatusCode, ApiError? Refusal)
 {
@@ -60,8 +60,7 @@ public sealed class VolunteerAuthorization(
                     "Volunteer access is inactive. Administrator review is required.");
             }
 
-            var holdsRole = await accounts.IsInRoleAsync(account, VolunteerRole);
-            return new VolunteerAccess(new VolunteerActor(account.Id, holdsRole), 200, null);
+            return new VolunteerAccess(new VolunteerActor(account.Id), 200, null);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

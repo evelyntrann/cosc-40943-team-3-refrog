@@ -162,6 +162,17 @@ internal sealed class AdminShiftFixture : IAsyncDisposable
         return db.SaveChangesAsync();
     });
 
+    public Task SeedVolunteerGrantAsync(Guid accountId) => Host.WithAsync<AuthDbContext>(db =>
+    {
+        db.VolunteerEventAccesses.Add(new VolunteerEventAccess
+        {
+            AccountId = accountId,
+            EventId = EventId,
+            GrantedAt = Now.AddMinutes(-1),
+        });
+        return db.SaveChangesAsync();
+    });
+
     public Task<List<ShiftAssignment>> AssignmentsAsync(Guid shiftId) => Host.WithAsync<VolDbContext, List<ShiftAssignment>>(db =>
         db.ShiftAssignments.AsNoTracking().Where(x => x.ShiftId == shiftId).ToListAsync());
 

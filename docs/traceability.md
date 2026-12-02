@@ -168,6 +168,8 @@ _**The specific failure to watch for:** an agent asked to "fill in the traceabil
 
 ## Volunteer role decision traceability
 
+The [#176 sign-up lock tests](../tests/ReFrog.Server.Tests/Volunteer/VolunteerSignUpAccessLockTests.cs) cover restriction-first, role-only removal first, sign-up first with controlled removal cleanup, and unavailable locked access. `UC-VOL-signup` remains 🟡 Partial. PRE-2 requires a pending request for callers without active access, while the merged VOL 5c design permits pending sign-up for unrestricted accounts with no role. #176 preserves the existing 5c behavior. An end-to-end race with the production approval or removal workflow requires those workflows.
+
 Team decision with Alexa Mercado, October 16, 2026. This table supplements the template examples above.
 
 | Feature | Areas | Use cases |

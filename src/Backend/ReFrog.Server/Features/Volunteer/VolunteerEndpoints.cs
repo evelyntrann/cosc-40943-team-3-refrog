@@ -35,7 +35,7 @@ public static class VolunteerEndpoints
             [FromServices] AssignmentService service,
             CancellationToken cancellationToken) =>
         {
-            var access = await auth.RequireVolunteerUserAsync(context.User);
+            var access = await auth.RequireSignedInUserAsync(context.User);
             if (!access.Granted)
             {
                 return Results.Json(
@@ -44,7 +44,7 @@ public static class VolunteerEndpoints
             }
 
             var outcome = await service.SignUpAsync(
-                access.Actor!.AccountId, access.Actor!.HoldsVolunteerRole, shiftId, cancellationToken);
+                access.Actor!.AccountId, shiftId, cancellationToken);
 
             if (!outcome.Succeeded)
             {
