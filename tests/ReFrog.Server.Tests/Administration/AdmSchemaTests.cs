@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using ReFrog.Server.Features.Administration.Persistence;
 using ReFrog.Server.Tests.Support;
@@ -79,6 +80,29 @@ public sealed class AdmSchemaTests
             db.LocationStaffing.Add(new LocationStaffing { EventId = eventId, LocationId = Guid.NewGuid(), DefaultRequiredCount = 0 });
             return db.SaveChangesAsync();
         }));
+    }
+
+    [TestMethod]
+    public async Task RemovalReceiptAttemptIsUniquePerAdministrator()
+    {
+        await using var host = await SqlTestHost.CreateAsync(Now);
+        var actor = Guid.NewGuid();
+        var attempt = Guid.NewGuid();
+        var eventId = Guid.NewGuid();
+        var target = Guid.NewGuid();
+
+        Task<int> InsertAsync(Guid actorId) => host.WithAsync<AdmDbContext, int>(db =>
+            db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO [adm].[VolunteerRemovalReceipts]
+                    ([ActorId], [AttemptId], [EventId], [TargetId], [TargetKind], [Choice], [Outcome],
+                     [ConfirmationHash], [BeforeState], [AfterState])
+                VALUES ({actorId}, {attempt}, {eventId}, {target}, 'ACCOUNT', 'REMOVE_ROLE', 'REMOVED', 'a', 'b', 'c')
+                """));
+
+        Assert.AreEqual(1, await InsertAsync(actor));
+        Assert.AreEqual(1, await InsertAsync(Guid.NewGuid()));
+        var duplicate = await Assert.ThrowsExactlyAsync<SqlException>(() => InsertAsync(actor));
+        Assert.AreEqual(2627, duplicate.Number);
     }
 
     private static Shift Shift(Guid requestId, int count, int hours) => new()

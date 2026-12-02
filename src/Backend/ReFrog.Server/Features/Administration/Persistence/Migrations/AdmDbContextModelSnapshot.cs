@@ -126,6 +126,23 @@ namespace ReFrog.Server.Features.Administration.Persistence.Migrations
                             t.HasCheckConstraint("CK_Shift_Times", "[EndsAt] > [StartsAt]");
                         });
                 });
+            modelBuilder.Entity("ReFrog.Server.Features.Administration.Persistence.VolunteerRemovalReceipt", b =>
+                {
+                    b.Property<Guid>("ActorId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("AttemptId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("EventId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("TargetId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("TargetKind").IsRequired().HasMaxLength(32).HasColumnType("nvarchar(32)");
+                    b.Property<string>("Choice").IsRequired().HasMaxLength(32).HasColumnType("nvarchar(32)");
+                    b.Property<string>("Outcome").IsRequired().HasMaxLength(32).HasColumnType("nvarchar(32)");
+                    b.Property<string>("ConfirmationHash").IsRequired().HasMaxLength(64).HasColumnType("nvarchar(64)");
+                    b.Property<string>("BeforeState").IsRequired().HasMaxLength(64).HasColumnType("nvarchar(64)");
+                    b.Property<string>("AfterState").IsRequired().HasMaxLength(64).HasColumnType("nvarchar(64)");
+                    b.Property<bool?>("Restricted").HasColumnType("bit");
+                    b.HasKey("ActorId", "AttemptId");
+                    b.HasIndex("EventId", "TargetId");
+                    b.ToTable("VolunteerRemovalReceipts", "adm");
+                });
 #pragma warning restore 612, 618
         }
     }
