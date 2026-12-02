@@ -1,4 +1,5 @@
 @page "/volunteer/schedule"
+@using System.Globalization
 @using ReFrog.Contracts.Time
 @using ReFrog.Contracts.Volunteer
 @inject HttpClient Http
@@ -48,11 +49,11 @@ else if (form.Schedule is { } schedule)
     <section class="hours-summary" aria-label="Volunteer hours summary">
         <div class="hours-tile">
             <span class="hours-label">Hours credited so far</span>
-            <strong class="hours-value">@schedule.FinishedHours.ToString("0.##")</strong>
+            <strong class="hours-value">@schedule.FinishedHours.ToString("0.##", CultureInfo.InvariantCulture)</strong>
         </div>
         <div class="hours-tile">
             <span class="hours-label">Planned hours</span>
-            <strong class="hours-value">@schedule.PlannedHours.ToString("0.##")</strong>
+            <strong class="hours-value">@schedule.PlannedHours.ToString("0.##", CultureInfo.InvariantCulture)</strong>
         </div>
     </section>
 
