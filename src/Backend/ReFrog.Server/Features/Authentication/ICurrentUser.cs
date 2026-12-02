@@ -43,6 +43,28 @@ public interface IEventVolunteerAccessProvider
         Guid accountId, Guid eventId, long generation, CancellationToken cancellationToken);
 }
 
+public enum VolunteerGrantOutcome
+{
+    Granted,
+    Existing,
+    Restricted,
+    StaleGeneration,
+}
+
+/// <summary>
+/// AUTH-owned event grant writer shared by every administrator grant path. The caller must already own the
+/// coordinated transaction and supplies only trusted account, event, and generation values.
+/// </summary>
+public interface IEventVolunteerAccessWriter
+{
+    Task<VolunteerGrantOutcome> GrantForUpdateAsync(
+        Guid accountId,
+        Guid eventId,
+        long expectedGeneration,
+        DateTimeOffset grantedAt,
+        CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// The signed-in account, taken only from the validated server principal, and its current trusted access
 /// (AUTH.md <c>ICurrentUser</c>). No caller accepts an account id or role from the browser.

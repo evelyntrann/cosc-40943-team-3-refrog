@@ -136,6 +136,36 @@ public sealed class EventVolunteerAccessTests
             access.ForEventAsync(account, invalidEventId, CancellationToken.None));
     }
 
+    [TestMethod]
+    public async Task SharedWriterGrantsOnlyTheLockedExpectedGeneration()
+    {
+        await using var fixture = await AffiliationFixture.CreateAsync();
+        await fixture.CreateVolunteerAsync("event-seed@example.test");
+        var account = await fixture.CreateAccountAsync("new-volunteer@example.test");
+        var current = await CurrentEventAsync(fixture);
+
+        await using var scope = fixture.Host.Factory.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var unitOfWork = services.GetRequiredService<SqlUnitOfWork>();
+        var events = services.GetRequiredService<EventConfigService>();
+        var reader = services.GetRequiredService<IEventVolunteerAccessProvider>();
+        var writer = services.GetRequiredService<IEventVolunteerAccessWriter>();
+        await using var tx = await unitOfWork.BeginAsync(CancellationToken.None);
+        await events.GetCurrentEventForUpdateAsync(CancellationToken.None);
+        Assert.AreEqual(new EventVolunteerAccess(VolunteerAccessState.None, 0),
+            await reader.ForEventForUpdateAsync(account, current.Id, CancellationToken.None));
+        Assert.AreEqual(VolunteerGrantOutcome.StaleGeneration,
+            await writer.GrantForUpdateAsync(account, current.Id, 1, AffiliationFixture.Now, CancellationToken.None));
+        Assert.AreEqual(VolunteerGrantOutcome.Granted,
+            await writer.GrantForUpdateAsync(account, current.Id, 0, AffiliationFixture.Now, CancellationToken.None));
+        Assert.AreEqual(VolunteerGrantOutcome.Existing,
+            await writer.GrantForUpdateAsync(account, current.Id, 0, AffiliationFixture.Now, CancellationToken.None));
+        await tx.CommitAsync(CancellationToken.None);
+
+        Assert.AreEqual(new EventVolunteerAccess(VolunteerAccessState.RoleActive, 0),
+            await reader.ForEventAsync(account, current.Id, CancellationToken.None));
+    }
+
     private static async Task<ConfiguredEvent> CurrentEventAsync(AffiliationFixture fixture) =>
         (await fixture.WithServicesAsync(services =>
             services.GetRequiredService<EventConfigService>().GetCurrentEventAsync(CancellationToken.None)))!;

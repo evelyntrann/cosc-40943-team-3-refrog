@@ -29,6 +29,45 @@ internal sealed class VolunteerAccessRequestStore(VolDbContext db, SqlUnitOfWork
             .AsNoTracking().SingleOrDefaultAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<VolunteerAccessRequest>> ListPendingAsync(
+        Guid eventId, CancellationToken cancellationToken)
+    {
+        await unitOfWork.JoinIfOpenAsync(db, cancellationToken);
+        return await db.Set<VolunteerAccessRequest>().AsNoTracking()
+            .Where(row => row.EventId == eventId && row.Status == VolunteerRequestStatus.Pending)
+            .OrderBy(row => row.RequestedAt).ThenBy(row => row.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<VolunteerAccessRequest?> FindByIdAsync(
+        Guid requestId, CancellationToken cancellationToken)
+    {
+        await unitOfWork.JoinIfOpenAsync(db, cancellationToken);
+        return await db.Set<VolunteerAccessRequest>().AsNoTracking()
+            .SingleOrDefaultAsync(row => row.Id == requestId, cancellationToken);
+    }
+
+    public async Task<VolunteerAccessRequest?> LockByIdAsync(
+        Guid requestId, CancellationToken cancellationToken)
+    {
+        await unitOfWork.EnlistAsync(db, cancellationToken);
+        return await db.Set<VolunteerAccessRequest>()
+            .FromSqlInterpolated($"""
+                SELECT * FROM [vol].[VolunteerAccessRequests] WITH (UPDLOCK, HOLDLOCK)
+                WHERE [Id] = {requestId}
+                """)
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task SaveDecisionAsync(
+        VolunteerAccessRequest request, string status, DateTimeOffset changedAt,
+        CancellationToken cancellationToken)
+    {
+        request.Status = status;
+        request.StatusChangedAt = changedAt;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public Task<VolunteerAccessRequest?> LatestDeclineAsync(
         Guid accountId, Guid eventId, CancellationToken cancellationToken) =>
         EventRequests(accountId, eventId, VolunteerRequestStatus.Declined).FirstOrDefaultAsync(cancellationToken);

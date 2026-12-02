@@ -69,6 +69,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<EfVolunteerAccessStateProvider>();
         services.AddScoped<IVolunteerAccessStateProvider>(provider => provider.GetRequiredService<EfVolunteerAccessStateProvider>());
         services.AddScoped<IEventVolunteerAccessProvider>(provider => provider.GetRequiredService<EfVolunteerAccessStateProvider>());
+        services.AddScoped<IEventVolunteerAccessWriter>(provider => provider.GetRequiredService<EfVolunteerAccessStateProvider>());
         services.AddScoped<ICurrentUser, CurrentUser>();
         services.AddScoped<AffiliationService>();
         services.AddScoped<IAuthRepository, EfAuthRepository>();
