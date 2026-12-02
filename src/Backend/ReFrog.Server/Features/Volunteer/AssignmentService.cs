@@ -231,6 +231,30 @@ public sealed class AssignmentService(
         }
     }
 
+    /// <summary>Confirms existing claims under the caller's account lock and transaction.</summary>
+    public async Task ConfirmPendingAsync(Guid accountId, Guid eventId, CancellationToken cancellationToken)
+    {
+        await unitOfWork.EnlistAsync(volDb, cancellationToken);
+        var held = await volStore.ListHeldAssignmentsForVolunteerAsync(accountId, cancellationToken);
+        var pendingIds = held.Where(row => row.Status == AssignmentStatus.Pending).Select(row => row.ShiftId).ToArray();
+        var shifts = await shiftService.FindByIdsAsync(pendingIds, cancellationToken);
+        foreach (var shift in shifts.Where(shift => shift.EventId == eventId).OrderBy(shift => shift.ShiftId))
+        {
+            var locked = await shiftService.LockForAssignmentAsync(shift.ShiftId, cancellationToken);
+            if (locked?.EventId != eventId)
+            {
+                continue;
+            }
+
+            var assignment = await volStore.FindByShiftAndVolunteerAsync(shift.ShiftId, accountId, cancellationToken);
+            if (assignment?.Status == AssignmentStatus.Pending)
+            {
+                assignment.Status = AssignmentStatus.Active;
+                await volStore.UpdateAssignmentAsync(assignment, cancellationToken);
+            }
+        }
+    }
+
     public async Task<CancelOutcome> CancelAsync(
         Guid volunteerId, Guid shiftId, CancellationToken cancellationToken)
     {

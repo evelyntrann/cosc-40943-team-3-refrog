@@ -11,9 +11,15 @@ namespace ReFrog.Server.Features.Administration;
 public interface IAdminAuditLog
 {
     void Record(Guid actorAccountId, string action, string targetType, string targetId);
+
+    /// <summary>Persists entries already staged by <see cref="Record"/> in the caller's shared transaction.</summary>
+    Task SaveAsync(CancellationToken cancellationToken);
 }
 
-public sealed class EfAdminAuditLog(AdmDbContext db, TimeProvider clock) : IAdminAuditLog
+public sealed class EfAdminAuditLog(
+    AdmDbContext db,
+    TimeProvider clock,
+    ReFrog.Server.Persistence.SqlUnitOfWork unitOfWork) : IAdminAuditLog
 {
     public void Record(Guid actorAccountId, string action, string targetType, string targetId) =>
         db.AuditEntries.Add(new AdminAuditEntry
@@ -25,4 +31,10 @@ public sealed class EfAdminAuditLog(AdmDbContext db, TimeProvider clock) : IAdmi
             TargetId = targetId,
             OccurredAt = clock.GetUtcNow(),
         });
+
+    public async Task SaveAsync(CancellationToken cancellationToken)
+    {
+        await unitOfWork.EnlistAsync(db, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+    }
 }

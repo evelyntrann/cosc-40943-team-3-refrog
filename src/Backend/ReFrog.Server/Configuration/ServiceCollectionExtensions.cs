@@ -69,6 +69,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<EfVolunteerAccessStateProvider>();
         services.AddScoped<IVolunteerAccessStateProvider>(provider => provider.GetRequiredService<EfVolunteerAccessStateProvider>());
         services.AddScoped<IEventVolunteerAccessProvider>(provider => provider.GetRequiredService<EfVolunteerAccessStateProvider>());
+        services.AddScoped<IEventVolunteerAccessWriter>(provider => provider.GetRequiredService<EfVolunteerAccessStateProvider>());
         services.AddScoped<ICurrentUser, CurrentUser>();
         services.AddScoped<AffiliationService>();
         services.AddScoped<IAuthRepository, EfAuthRepository>();
@@ -95,6 +96,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ShiftService>();
         services.AddScoped<ShiftAdminService>();
         services.AddScoped<DashboardService>();
+        services.AddScoped<VolunteerRequestReviewService>();
         services.AddDbContext<VolDbContext>((provider, options) =>
             VolDbContext.Configure(options, provider.GetRequiredService<SqlUnitOfWork>().Connection));
         services.AddScoped<IVolStore, EfVolStore>();
@@ -104,6 +106,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ScheduleService>();
         services.AddScoped<VolunteerAccessRequestStore>();
         services.AddScoped<VolunteerAccessRequestService>();
+        services.AddScoped<VolunteerAccessRequestReviewService>();
         if (string.Equals(configuration["Email:Provider"], "MicrosoftGraph", StringComparison.OrdinalIgnoreCase))
         {
             services.AddHttpClient<IEmailSender, MicrosoftGraphEmailSender>();

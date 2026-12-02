@@ -581,6 +581,8 @@ sequenceDiagram
 
 The endpoint performs antiforgery validation after live administrator authorization. ADM resolves the request's immutable target ID through VOL before acquiring the account lock and revalidates its identity, event, and status under the request lock before writing. Detail reuses the live admin gate and exposes only the account identification and state needed by steps 3–4. ADM stores no copy of the request. See VOL's [request lifecycle and ownership](VOL.md#uc-vol-request-access-requesting-volunteer-access).
 
+The #183 implementation uses AUTH's `IEventVolunteerAccessWriter` and VOL's `VolunteerAccessRequestReviewService` and `AssignmentService.ConfirmPendingAsync`. The assignment confirmation shares the account-first ordering with sign-up (#176) and locks only matching-event shifts in shift-ID order. Opposite-choice conflicts carry the stored status in the shared error envelope's `fields.status`. The recovery control repeats the detail GET for the original request ID.
+
 ### UC-ADM-remove-volunteer-access: Remove volunteer access
 
 **Designed against:** `62a0cad` (#153). **Depends on:** `BR-volunteer-role-approval`, `BR-volunteer-role-lifecycle`, `BR-volunteer-request-resubmission`, `BR-shopper-verification`, `FR-AUTH-volunteer-lifecycle`, `FR-AUTH-shopping-eligibility`, `FR-SAVE-confirmed-success`, `FR-SAVE-unknown-outcome`, `SEC-audit-log`, `OI-6`, and `OI-22`.

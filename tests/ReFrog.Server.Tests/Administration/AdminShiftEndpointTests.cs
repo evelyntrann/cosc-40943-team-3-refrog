@@ -171,7 +171,19 @@ public sealed class AdminShiftEndpointTests
         using var removed = await client.SendAsync(remove);
         using var dashboard = await client.GetAsync(new Uri("/api/v1/admin/dashboard", UriKind.Relative));
 
-        foreach (var response in new[] { options, create, list, impact, removed, dashboard })
+        var reviewPath = "/" + VolunteerRequestReviewApi.Path;
+        var reviewDetailPath = reviewPath + "/" + Guid.NewGuid().ToString("D");
+        using var pendingReviews = await client.GetAsync(new Uri(reviewPath, UriKind.Relative));
+        using var reviewDetail = await client.GetAsync(new Uri(reviewDetailPath, UriKind.Relative));
+        using var reviewPost = new HttpRequestMessage(HttpMethod.Post, new Uri(reviewDetailPath + "/decision", UriKind.Relative))
+        {
+            Content = JsonContent.Create(new VolunteerRequestDecisionRequest(VolunteerRequestDecision.Approve)),
+        };
+        reviewPost.Headers.Add("RequestVerificationToken", token);
+        using var reviewDecision = await client.SendAsync(reviewPost);
+
+        foreach (var response in new[] { options, create, list, impact, removed, dashboard,
+                     pendingReviews, reviewDetail, reviewDecision })
         {
             Assert.AreEqual(HttpStatusCode.ServiceUnavailable, response.StatusCode);
             var body = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();

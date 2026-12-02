@@ -12,7 +12,7 @@ public sealed class EfVolunteerAccessStateProvider(
     EventConfigService events,
     TimeProvider clock,
     VolunteerAccessAccountLock accountLock,
-    SqlUnitOfWork unitOfWork) : IVolunteerAccessStateProvider, IEventVolunteerAccessProvider
+    SqlUnitOfWork unitOfWork) : IVolunteerAccessStateProvider, IEventVolunteerAccessProvider, IEventVolunteerAccessWriter
 {
     public Task<VolunteerAccessState> CurrentStateAsync(Guid accountId, CancellationToken cancellationToken) =>
         ReadAsync(async () =>
@@ -63,6 +63,58 @@ public sealed class EfVolunteerAccessStateProvider(
             return now >= cutoff
                 ? new VolunteerAccessEndEvidence(eventId, generation, VolunteerAccessEndReason.Expired, cutoff)
                 : null;
+        }, cancellationToken);
+
+    public Task<VolunteerGrantOutcome> GrantForUpdateAsync(
+        Guid accountId,
+        Guid eventId,
+        long expectedGeneration,
+        DateTimeOffset grantedAt,
+        CancellationToken cancellationToken) =>
+        WithAccountLockAsync(accountId, async () =>
+        {
+            if (await IsRestrictedAsync(accountId, cancellationToken))
+            {
+                return VolunteerGrantOutcome.Restricted;
+            }
+
+            var latest = await db.VolunteerEventAccesses
+                .Where(row => row.AccountId == accountId && row.EventId == eventId)
+                .OrderByDescending(row => row.Generation)
+                .FirstOrDefaultAsync(cancellationToken);
+            var generation = latest?.Generation ?? 0;
+            if (generation != expectedGeneration)
+            {
+                return VolunteerGrantOutcome.StaleGeneration;
+            }
+
+            if (latest?.GrantedAt is not null && latest.RevokedAt is null)
+            {
+                return VolunteerGrantOutcome.Existing;
+            }
+
+            if (latest is null)
+            {
+                db.VolunteerEventAccesses.Add(new VolunteerEventAccess
+                {
+                    AccountId = accountId,
+                    EventId = eventId,
+                    Generation = expectedGeneration,
+                    GrantedAt = grantedAt,
+                });
+            }
+            else
+            {
+                if (latest.RevokedAt is not null)
+                {
+                    return VolunteerGrantOutcome.StaleGeneration;
+                }
+
+                latest.GrantedAt = grantedAt;
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            return VolunteerGrantOutcome.Granted;
         }, cancellationToken);
 
     private async Task<EventVolunteerAccess> ReadEventAsync(
