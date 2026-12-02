@@ -205,7 +205,8 @@ public sealed class AdminDashboardPageTests
 
         cut.WaitForAssertion(() => Assert.HasCount(2, Locations(cut)));
         Assert.IsEmpty(cut.FindAll("[role=alert]"));
-        Assert.IsEmpty(cut.FindAll("button"));
+        // #186: the recovered page has View insights buttons, so this checks the retry itself is gone.
+        Assert.IsFalse(cut.FindAll("button").Any(x => x.TextContent.Trim() == "Try again"), "The retry is gone once the data loads.");
         Assert.AreEqual(2, server.Requests);
     }
 
@@ -247,12 +248,86 @@ public sealed class AdminDashboardPageTests
             .Select(x => string.Join(' ', x.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
             .ToList();
         CollectionAssert.AreEqual(
-            new List<string> { "Locations 2", "Shifts 3", "Volunteers signed up 6 of 7", "Unfilled shifts 1" }, tiles);
+            new List<string>
+            {
+                "Locations 2", "Shifts 3", "Volunteers signed up 6 of 7", "Unfilled shifts 1",
+                "Awaiting approval 3", "Approved volunteer hours 10",
+            }, tiles);
         Assert.IsTrue(cut.FindAll(".stat")[3].ClassList.Contains("stat-alert"), "unfilled shifts stand out");
         Assert.AreEqual("Covered", Location(cut, "Village").QuerySelector(".covered")!.TextContent.Trim());
         Assert.IsNull(Location(cut, "Commons").QuerySelector(".covered"), "an unfilled location is not called covered");
         Assert.AreEqual("true", cut.Find(".legend").GetAttribute("aria-hidden"), "the bar key is decorative; the text says it");
     }
+
+    // Issue #186: the insight sections restate the same answer; the location cards and their hooks are unchanged.
+    [TestMethod]
+    public void NeedsAttentionStandsOutAndCoverageByDayShowsEachLocationsShare()
+    {
+        using var context = new BunitContext();
+        var cut = Render(context, new ScriptedServer().Reply(HttpStatusCode.OK, ApiResponse.Success(Coverage)));
+
+        cut.WaitForAssertion(() => Assert.HasCount(2, Locations(cut)));
+        Assert.AreEqual("1 unfilled shift", Squash(cut.Find(".attention-card .attention-count").TextContent));
+        var attention = cut.FindAll("ol.attention > li");
+        Assert.HasCount(1, attention, "only the server's unfilled shift");
+        Assert.AreEqual("Commons Monday, May 3, 2027, 9:00 a.m. to 1:00 p.m. 1 of 4 open", Squash(attention[0].TextContent));
+        Assert.AreEqual("--i: 0", attention[0].GetAttribute("style"), "the stagger index the entrance animation reads");
+        Assert.AreEqual("true", cut.Find(".attention-card h2 svg").GetAttribute("aria-hidden"), "the icon is decorative; the heading says it");
+
+        var heatHeadings = cut.FindAll(".heatmap thead th").Select(x => Squash(x.TextContent)).ToList();
+        CollectionAssert.AreEqual(new List<string> { "Location", "Mon May 3" }, heatHeadings, "one Chicago day, though a shift ends on May 4 in UTC");
+        var commonsCell = cut.Find(".heatmap tbody tr:first-child td");
+        Assert.IsTrue(commonsCell.ClassList.Contains("heat-4"), "4 of 5 held is the 75-99% step");
+        Assert.AreEqual("80% 4/5", Squash(commonsCell.TextContent));
+        Assert.IsTrue(cut.Find(".heatmap tbody tr:nth-child(2) td").ClassList.Contains("heat-5"));
+
+        Assert.IsEmpty(cut.FindAll(".facts"), "no key facts section");
+        Assert.IsEmpty(cut.FindAll(".hours-table"), "no hours section; the tile keeps the total");
+    }
+
+    [TestMethod]
+    public void WhenEveryShiftIsCoveredNeedsAttentionSaysSo()
+    {
+        using var context = new BunitContext();
+        var covered = new DashboardResponse([Coverage.Locations[1]]);
+        var cut = Render(context, new ScriptedServer().Reply(HttpStatusCode.OK, ApiResponse.Success(covered)));
+
+        cut.WaitForAssertion(() => Assert.HasCount(1, Locations(cut)));
+        Assert.IsTrue(cut.Find(".attention-card").ClassList.Contains("attention-clear"));
+        StringAssert.Contains(cut.Find(".all-clear").TextContent, "No unfilled shifts");
+        Assert.IsEmpty(cut.FindAll("ol.attention"));
+    }
+
+    // Issue #186: each card keeps the summary; its shifts live in a native dialog the View insights button opens.
+    [TestMethod]
+    public void EachLocationOpensItsInsightsInADialog()
+    {
+        using var context = new BunitContext();
+        context.JSInterop.SetupVoid("refrogDialog.showModal", _ => true);
+        var cut = Render(context, new ScriptedServer().Reply(HttpStatusCode.OK, ApiResponse.Success(Coverage)));
+
+        cut.WaitForAssertion(() => Assert.HasCount(2, Locations(cut)));
+        var commons = Location(cut, "Commons");
+        var button = commons.QuerySelector("button.insights-button")!;
+        Assert.AreEqual("View insights for Commons", Squash(button.TextContent), "the button names its location for screen readers");
+        Assert.AreEqual("4 of 5 signed up · 1 open", Squash(commons.QuerySelector(".coverage-summary")!.TextContent));
+
+        var dialog = commons.QuerySelector("dialog.insights-dialog")!;
+        Assert.IsFalse(dialog.HasAttribute("open"), "closed until asked");
+        Assert.AreEqual(dialog.QuerySelector("h2")!.Id, dialog.GetAttribute("aria-labelledby"));
+        Assert.HasCount(2, dialog.QuerySelectorAll("ul.shifts > li"), "the shifts are in the dialog");
+        Assert.AreEqual("Shifts 2, Approved 2, Awaiting approval 2, Open 1", string.Join(", ", dialog.QuerySelectorAll(".dialog-stats > div")
+            .Select(x => x.QuerySelector("dt")!.TextContent + " " + x.QuerySelector("dd")!.TextContent)));
+        Assert.HasCount(2, dialog.QuerySelectorAll("form[method=dialog] button"), "the × and Close both close it without script");
+
+        button.Click();
+
+        var call = context.JSInterop.VerifyInvoke("refrogDialog.showModal");
+        Assert.HasCount(1, call.Arguments);
+    }
+
+    private static string Squash(string text) =>
+        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static IRenderedComponent<AdminDashboardPage> Render(BunitContext context, ScriptedServer server)
     {

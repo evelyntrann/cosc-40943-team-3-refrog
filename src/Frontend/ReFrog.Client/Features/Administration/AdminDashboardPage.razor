@@ -2,6 +2,7 @@
 @using ReFrog.Contracts.Administration
 @using ReFrog.Contracts.Api
 @inject HttpClient Http
+@inject IJSRuntime JS
 
 <PageTitle>Event dashboard | ReFrog</PageTitle>
 
@@ -37,6 +38,7 @@ else if (view.Summary is { } summary)
         Donation and shopping counts are not recorded in ReFrog yet.
     </p>
 
+    var insights = new DashboardInsights(summary);
     @if (summary.Locations.Count > 0)
     {
         @* Sums of the server's figures; the page decides nothing (DashboardView, §8.2.4). *@
@@ -57,7 +59,107 @@ else if (view.Summary is { } summary)
                 <dt>Unfilled shifts</dt>
                 <dd>@UnfilledShifts(summary)</dd>
             </div>
+            <div class="stat">
+                <dt>Awaiting approval</dt>
+                <dd>@insights.AwaitingApproval</dd>
+            </div>
+            <div class="stat">
+                <dt>Approved volunteer hours</dt>
+                <dd>@DashboardInsights.FormatHours(insights.ApprovedHours)</dd>
+            </div>
         </dl>
+
+        @* Issue #186: display-only views of the same answer (DashboardInsights); which figures matter is OI-37. *@
+        @if (insights.ShiftCount > 0)
+        {
+            @if (insights.Attention.Count == 0)
+            {
+                <section class="attention-card attention-clear" aria-labelledby="attention-heading">
+                    <h2 id="attention-heading">
+                        <svg class="attention-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.7 2.7L16 9.8" /></svg>
+                        Needs attention
+                    </h2>
+                    <p class="all-clear">No unfilled shifts. Every shift has the volunteers it needs.</p>
+                </section>
+            }
+            else
+            {
+                @* The entrance and the dot's pulse run once, well under five seconds (WCAG 2.2.2), and not at all
+                   when the reader prefers reduced motion. *@
+                <section class="attention-card" aria-labelledby="attention-heading">
+                    <div class="attention-head">
+                        <h2 id="attention-heading">
+                            <svg class="attention-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5l9 16H3z" /><path d="M12 10v4.5M12 17.4v.01" /></svg>
+                            Needs attention
+                        </h2>
+                        <span class="attention-count">@insights.Attention.Count unfilled @(insights.Attention.Count == 1 ? "shift" : "shifts")</span>
+                    </div>
+                    <p class="hint">Every unfilled shift, soonest first.</p>
+                    <ol class="attention">
+                        @for (var index = 0; index < insights.Attention.Count; index++)
+                        {
+                            var item = insights.Attention[index];
+                            <li style="--i: @index">
+                                <span class="attention-dot" aria-hidden="true"></span>
+                                <span class="attention-body">
+                                    <span class="attention-where">@item.Location</span>
+                                    <span class="attention-when">@DashboardView.When(item.Shift)</span>
+                                </span>
+                                <span class="attention-open">@item.Shift.Coverage.OpenCount of @item.Shift.Coverage.RequiredCount open</span>
+                            </li>
+                        }
+                    </ol>
+                </section>
+            }
+
+            <section class="insight-card" aria-labelledby="heatmap-heading">
+                <h2 id="heatmap-heading">Coverage by day</h2>
+                <p class="hint">Share of volunteer spots held at each location, per day. A dash means no shift that day.</p>
+                <div class="heatmap-scroll" role="region" aria-labelledby="heatmap-heading" tabindex="0">
+                    <table class="heatmap">
+                        <thead>
+                            <tr>
+                                <th scope="col">Location</th>
+                                @foreach (var day in insights.Days)
+                                {
+                                    <th scope="col"><abbr title="@ReFrog.Contracts.Time.EventTime.FormatDate(day)">@DashboardInsights.ShortDay(day)</abbr></th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in insights.Rows)
+                            {
+                                <tr>
+                                    <th scope="row">@row.Location</th>
+                                    @for (var column = 0; column < row.Cells.Count; column++)
+                                    {
+                                        var day = insights.Days[column];
+                                        if (row.Cells[column] is { } cell)
+                                        {
+                                            <td class="heat heat-@cell.Step" title="@row.Location, @ReFrog.Contracts.Time.EventTime.FormatDate(day): @cell.Held of @cell.Required spots held">
+                                                <span class="heat-pct">@cell.Percent%</span>
+                                                <span class="heat-count">@cell.Held/@cell.Required</span>
+                                            </td>
+                                        }
+                                        else
+                                        {
+                                            <td class="heat-none" title="@row.Location, @ReFrog.Contracts.Time.EventTime.FormatDate(day): no shift"><span aria-hidden="true">–</span><span class="visually-hidden">No shift</span></td>
+                                        }
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <p class="heat-legend" aria-hidden="true">
+                    <span><span class="heat-swatch heat-1"></span>Under 25%</span>
+                    <span><span class="heat-swatch heat-2"></span>25–49%</span>
+                    <span><span class="heat-swatch heat-3"></span>50–74%</span>
+                    <span><span class="heat-swatch heat-4"></span>75–99%</span>
+                    <span><span class="heat-swatch heat-5"></span>100%</span>
+                </p>
+            </section>
+        }
 
         <p class="legend" aria-hidden="true">
             <span><span class="swatch swatch-approved"></span>Approved</span>
@@ -73,6 +175,7 @@ else if (view.Summary is { } summary)
     <ul class="locations">
         @foreach (var location in summary.Locations)
         {
+            var headingId = "insights-" + location.LocationId.ToString("N") + "-title";
             <li class="@(location.HasUnfilledShifts ? "unfilled" : null)">
                 <div class="location-head">
                     <h2>@location.Name @(location.Status == "CLOSED" ? "(closed)" : "")</h2>
@@ -100,28 +203,74 @@ else if (view.Summary is { } summary)
                             <span class="bar-approved" style="width: @Percent(location.Coverage.ActiveCount, location.Coverage.RequiredCount)%"></span>
                             <span class="bar-pending" style="width: @Percent(location.Coverage.PendingCount, location.Coverage.RequiredCount)%"></span>
                         </span>
-                        <p class="coverage-text">@DashboardView.Describe(location.Coverage).</p>
+                        <p class="coverage-summary">@location.Coverage.HeldCount of @location.Coverage.RequiredCount signed up · @location.Coverage.OpenCount open</p>
                     </div>
-                    <ul class="shifts">
-                        @foreach (var shift in location.Shifts)
-                        {
-                            <li class="@(shift.Unfilled ? "shift-unfilled" : null)">
-                                <span class="shift-top">
-                                    <span class="when">@DashboardView.When(shift)</span>
-                                    @if (shift.Unfilled)
-                                    {
-                                        <span class="flag">Unfilled</span>
-                                    }
-                                </span>
-                                <span class="bar bar-small" aria-hidden="true">
-                                    <span class="bar-approved" style="width: @Percent(shift.Coverage.ActiveCount, shift.Coverage.RequiredCount)%"></span>
-                                    <span class="bar-pending" style="width: @Percent(shift.Coverage.PendingCount, shift.Coverage.RequiredCount)%"></span>
-                                </span>
-                                <span class="shift-text">@DashboardView.Describe(shift.Coverage)</span>
-                            </li>
-                        }
-                    </ul>
                 }
+                <button type="button" class="insights-button" @onclick="() => OpenInsightsAsync(location.LocationId)">
+                    View insights<span class="visually-hidden"> for @location.Name</span>
+                </button>
+
+                @* The location's detail, in a native dialog the page opens as a modal (js/dashboard-dialog.js). While
+                   closed it stays in the page, hidden, so nothing in it is lost or recomputed. *@
+                <dialog class="insights-dialog" aria-labelledby="@headingId" @ref="dialogs[location.LocationId]">
+                    <div class="dialog-head">
+                        <h2 id="@headingId">@location.Name @(location.Status == "CLOSED" ? "(closed)" : "")</h2>
+                        <form method="dialog">
+                            <button type="submit" class="dialog-close" aria-label="Close">×</button>
+                        </form>
+                    </div>
+                    @if (location.HasUnfilledShifts)
+                    {
+                        <p class="flag dialog-tag">Unfilled shifts</p>
+                    }
+                    else if (location.Shifts.Count > 0)
+                    {
+                        <p class="covered dialog-tag">Covered</p>
+                    }
+                    @if (location.Shifts.Count == 0)
+                    {
+                        <p class="hint">No shifts have been created for this location yet.</p>
+                    }
+                    else
+                    {
+                        <dl class="dialog-stats">
+                            <div><dt>Shifts</dt><dd>@location.Shifts.Count</dd></div>
+                            <div><dt>Approved</dt><dd>@location.Coverage.ActiveCount</dd></div>
+                            <div><dt>Awaiting approval</dt><dd>@location.Coverage.PendingCount</dd></div>
+                            <div><dt>Open</dt><dd>@location.Coverage.OpenCount</dd></div>
+                        </dl>
+                        <div class="coverage">
+                            <span class="bar" aria-hidden="true">
+                                <span class="bar-approved" style="width: @Percent(location.Coverage.ActiveCount, location.Coverage.RequiredCount)%"></span>
+                                <span class="bar-pending" style="width: @Percent(location.Coverage.PendingCount, location.Coverage.RequiredCount)%"></span>
+                            </span>
+                            <p class="coverage-text">@DashboardView.Describe(location.Coverage).</p>
+                        </div>
+                        <h3 class="dialog-subhead">Shifts</h3>
+                        <ul class="shifts">
+                            @foreach (var shift in location.Shifts)
+                            {
+                                <li class="@(shift.Unfilled ? "shift-unfilled" : null)">
+                                    <span class="shift-top">
+                                        <span class="when">@DashboardView.When(shift)</span>
+                                        @if (shift.Unfilled)
+                                        {
+                                            <span class="flag">Unfilled</span>
+                                        }
+                                    </span>
+                                    <span class="bar bar-small" aria-hidden="true">
+                                        <span class="bar-approved" style="width: @Percent(shift.Coverage.ActiveCount, shift.Coverage.RequiredCount)%"></span>
+                                        <span class="bar-pending" style="width: @Percent(shift.Coverage.PendingCount, shift.Coverage.RequiredCount)%"></span>
+                                    </span>
+                                    <span class="shift-text">@DashboardView.Describe(shift.Coverage)</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    <form method="dialog" class="dialog-actions">
+                        <button type="submit" class="button button-primary">Close</button>
+                    </form>
+                </dialog>
             </li>
         }
     </ul>
@@ -129,11 +278,22 @@ else if (view.Summary is { } summary)
 
 @code {
     private DashboardView view = default!;
+    private readonly Dictionary<Guid, ElementReference> dialogs = [];
 
     protected override async Task OnInitializedAsync()
     {
         view = new DashboardView(Http);
         await view.LoadAsync();
+    }
+
+    private async Task OpenInsightsAsync(Guid locationId)
+    {
+        if (!dialogs.TryGetValue(locationId, out var dialog))
+        {
+            return;
+        }
+
+        await JS.InvokeVoidAsync("refrogDialog.showModal", dialog);
     }
 
     private static int UnfilledShifts(DashboardResponse summary) =>
