@@ -2,10 +2,13 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ReFrog.Server.Features.Authentication;
 using ReFrog.Server.Features.Authentication.Persistence;
+using ReFrog.Server.Features.Info;
 using ReFrog.Server.Features.Volunteer;
+using ReFrog.Server.Persistence;
 using ReFrog.Server.Tests.Support;
 
 namespace ReFrog.Server.Tests.Authentication;
@@ -15,17 +18,18 @@ namespace ReFrog.Server.Tests.Authentication;
 public sealed class CurrentUserTests
 {
     [TestMethod]
-    public async Task RolesMapToVolunteerAccessWithRestrictionFirst()
+    public async Task OnlyEventBoundGrantsAuthorizeAndRestrictionWins()
     {
         await using var fixture = await AffiliationFixture.CreateAsync();
         var none = await fixture.CreateAccountAsync("none@example.org");
-        var active = await fixture.CreateAccountAsync("active@example.org", VolunteerAuthorization.VolunteerRole);
-        var restricted = await fixture.CreateAccountAsync("restricted@example.org",
-            VolunteerAuthorization.VolunteerRole, VolunteerAuthorization.VolunteerRestrictedRole);
+        var active = await fixture.CreateVolunteerAsync("active@example.org");
+        var unscoped = await fixture.CreateAccountAsync("legacy@example.org", VolunteerAuthorization.VolunteerRole);
+        var restricted = await fixture.CreateVolunteerAsync("restricted@example.org", VolunteerAuthorization.VolunteerRestrictedRole);
         var restrictedOnly = await fixture.CreateAccountAsync("restricted-only@example.org",
             VolunteerAuthorization.VolunteerRestrictedRole);
 
         Assert.AreEqual(VolunteerAccessState.None, await StateAsync(fixture, none));
+        Assert.AreEqual(VolunteerAccessState.None, await StateAsync(fixture, unscoped));
         Assert.AreEqual(VolunteerAccessState.RoleActive, await StateAsync(fixture, active));
         Assert.AreEqual(VolunteerAccessState.Restricted, await StateAsync(fixture, restricted));
         Assert.AreEqual(VolunteerAccessState.Restricted, await StateAsync(fixture, restrictedOnly));
@@ -35,7 +39,7 @@ public sealed class CurrentUserTests
     public async Task RoleChangesAreSeenOnTheNextRead()
     {
         await using var fixture = await AffiliationFixture.CreateAsync();
-        var account = await fixture.CreateAccountAsync("active@example.org", VolunteerAuthorization.VolunteerRole);
+        var account = await fixture.CreateVolunteerAsync("active@example.org");
         Assert.AreEqual(VolunteerAccessState.RoleActive, await StateAsync(fixture, account));
 
         await fixture.WithServicesAsync(async services =>
@@ -56,7 +60,9 @@ public sealed class CurrentUserTests
         var options = new DbContextOptionsBuilder<AuthDbContext>()
             .UseSqlServer("Server=127.0.0.1,1;Database=Unreachable;Connect Timeout=1;TrustServerCertificate=True").Options;
         await using var db = new AuthDbContext(options);
-        var provider = new EfVolunteerAccessStateProvider(db, new UpperInvariantLookupNormalizer());
+        await using var unitOfWork = new SqlUnitOfWork(new ConfigurationBuilder().Build());
+        var provider = new EfVolunteerAccessStateProvider(db, new UpperInvariantLookupNormalizer(),
+            new EventConfigService(null!), TimeProvider.System, new VolunteerAccessAccountLock(db, unitOfWork), unitOfWork);
 
         await Assert.ThrowsExactlyAsync<AccessStateUnavailableException>(
             () => provider.CurrentStateAsync(Guid.NewGuid(), CancellationToken.None));
@@ -82,7 +88,7 @@ public sealed class CurrentUserTests
     }
 
     private static CurrentUser User(HttpContext context) =>
-        new(new HttpContextAccessor { HttpContext = context }, new ThrowingProvider());
+        new(new HttpContextAccessor { HttpContext = context }, new ThrowingProvider(), null!);
 
     private static Task<VolunteerAccessState> StateAsync(AffiliationFixture fixture, Guid account) =>
         fixture.WithServicesAsync(services => services.GetRequiredService<IVolunteerAccessStateProvider>()

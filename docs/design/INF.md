@@ -148,9 +148,9 @@ classDiagram
 
 ### Volunteer access cutoff proposal for #150
 
-For `FR-AUTH-volunteer-lifecycle`, propose treating `EndDate` as inclusive in `America/Chicago`. The exclusive cutoff is **12:00 a.m. local time on the calendar day after `EndDate`**. INF converts that local date and time to a UTC instant on its event configuration projection. Apply the same rule through current-event reads, the locked selector, and `FindEventAsync(eventId)` so AUTH can read the original grant event. AUTH compares its injected clock to that instant. Eligibility ends at equality.
+For `FR-AUTH-volunteer-lifecycle`, `EndDate` is inclusive in `America/Chicago`. The exclusive cutoff is **12:00 a.m. local time on the calendar day after `EndDate`**. `ConfiguredEvent.VolunteerAccessEndsAt` exposes the UTC instant for current, locked, and by-ID event reads. AUTH compares its injected clock to that instant. Eligibility ends at equality.
 
-This proposal uses the existing required `EndDate` for demo seed and existing events. It does not need a new configuration field or event-edit UI under `OI-31`. An explicitly configured per-event end time would support an earlier closing hour if required, with a separate configuration and migration decision. Ask the INF owner to confirm the inclusive-date rule before build. Validate local calendar conversion across daylight-saving changes, the exact cutoff, a missing or unavailable event, and agreement between current, locked, and by-ID reads.
+The rule uses the existing required `EndDate` for demo seed and existing events. A per-event end time would require a separate configuration and migration decision under `OI-31`. #150 tests cover local calendar conversion across daylight-saving changes, the exact cutoff, a missing event and agreement between current, locked and by-ID reads.
 
 ## Sequence
 

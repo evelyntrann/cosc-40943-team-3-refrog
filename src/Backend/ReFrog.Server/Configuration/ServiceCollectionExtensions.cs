@@ -23,6 +23,7 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton(TimeProvider.System);
         services.AddDbContext<AuthDbContext>(options => options.UseSqlServer(configuration.GetConnectionString("ReFrog")));
+        services.AddScoped<VolunteerAccessAccountLock>();
         services.AddIdentityCore<AuthAccount>(options =>
         {
             options.Password.RequiredLength = 6;
@@ -65,7 +66,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<VerificationChallengeService>();
         services.AddScoped<ITcuVerificationReader, EfTcuVerificationReader>();
         services.AddHttpContextAccessor();
-        services.AddScoped<IVolunteerAccessStateProvider, EfVolunteerAccessStateProvider>();
+        services.AddScoped<EfVolunteerAccessStateProvider>();
+        services.AddScoped<IVolunteerAccessStateProvider>(provider => provider.GetRequiredService<EfVolunteerAccessStateProvider>());
+        services.AddScoped<IEventVolunteerAccessProvider>(provider => provider.GetRequiredService<EfVolunteerAccessStateProvider>());
         services.AddScoped<ICurrentUser, CurrentUser>();
         services.AddScoped<AffiliationService>();
         services.AddScoped<IAuthRepository, EfAuthRepository>();

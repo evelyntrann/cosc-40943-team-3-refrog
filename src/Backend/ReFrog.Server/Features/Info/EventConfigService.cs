@@ -1,7 +1,16 @@
+using ReFrog.Contracts.Time;
+
 namespace ReFrog.Server.Features.Info;
 
 /// <summary>An event as other areas see it. Dates are calendar dates in America/Chicago.</summary>
-public sealed record ConfiguredEvent(Guid Id, int EventYear, DateOnly StartDate, DateOnly EndDate, string Status);
+public sealed record ConfiguredEvent(Guid Id, int EventYear, DateOnly StartDate, DateOnly EndDate, string Status)
+{
+    /// <summary>The exclusive cutoff for volunteer access (INF.md, #150).</summary>
+    public DateTimeOffset VolunteerAccessEndsAt =>
+        EventTime.TryToUtc(EndDate.AddDays(1), TimeOnly.MinValue, out var utc)
+            ? utc
+            : throw new InvalidOperationException("The event cutoff does not map to a UTC instant.");
+}
 
 /// <summary>One weekday's operating hours at a location, in America/Chicago local time.</summary>
 public sealed record OperatingHours(DayOfWeek Day, TimeOnly Opens, TimeOnly Closes);
