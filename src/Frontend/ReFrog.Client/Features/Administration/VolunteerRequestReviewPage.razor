@@ -1,0 +1,128 @@
+@page "/admin/volunteer-requests"
+@using ReFrog.Contracts.Administration
+@using ReFrog.Contracts.IdentityVerification
+@using ReFrog.Contracts.Volunteer
+@inject HttpClient Http
+
+<PageTitle>Volunteer requests | ReFrog</PageTitle>
+
+<header class="page-head">
+    <p class="eyebrow">Administration</p>
+    <h1>Volunteer requests</h1>
+    <p>Review requests for volunteer access. A request alone grants no permissions.</p>
+</header>
+
+@if (form.Busy && form.List is null)
+{
+    <LoadingPlaceholder Label="Loading volunteer requests…" Lines="4" Heading="true" Card="true" />
+}
+else
+{
+    @if (form.Message is { } message)
+    {
+        <p class="form-alert" role="alert">@message</p>
+    }
+    @if (form.RecoveryRequestId.HasValue)
+    {
+        <button type="button" class="button button-secondary" disabled="@form.Busy"
+                @onclick="form.CheckSavedDecisionAsync">Check saved decision</button>
+    }
+
+    @if (form.List is { } list)
+    {
+        <section class="panel" aria-labelledby="request-list-heading">
+            <h2 id="request-list-heading">@list.EventYear requests</h2>
+            @if (list.Requests.Count == 0)
+            {
+                <p class="empty">There are no pending volunteer requests.</p>
+            }
+            else
+            {
+                <ul class="request-list">
+                    @foreach (var request in list.Requests)
+                    {
+                        <li>
+                            <button type="button" disabled="@form.Busy" @onclick="() => form.SelectAsync(request.RequestId)">
+                                <span>@request.AccountEmail</span>
+                                <span>Review request</span>
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    }
+
+    @if (form.Detail is { } detail)
+    {
+        <section class="panel" aria-labelledby="request-detail-heading">
+            <h2 id="request-detail-heading">Request details</h2>
+            <dl>
+                <div><dt>Event</dt><dd>@detail.EventYear</dd></div>
+                @if (detail.AccountEmail is not null)
+                {
+                    <div><dt>Account</dt><dd>@detail.AccountEmail</dd></div>
+                }
+                <div><dt>Request status</dt><dd>@StatusText(detail.Status)</dd></div>
+                @if (detail.VolunteerAccess is not null)
+                {
+                    <div><dt>Volunteer access</dt><dd>@AccessText(detail.VolunteerAccess)</dd></div>
+                }
+            </dl>
+
+            @if (form.RecoveryRequestId.HasValue)
+            {
+                <p class="hint">Decision confirmation is pending.</p>
+            }
+            else if (detail.CanDecide && form.PendingDecision is null)
+            {
+                <div class="actions">
+                    <button type="button" class="button button-primary" disabled="@form.Busy"
+                            @onclick="() => form.BeginDecision(VolunteerRequestDecision.Approve)">Approve</button>
+                    <button type="button" class="button button-secondary" disabled="@form.Busy"
+                            @onclick="() => form.BeginDecision(VolunteerRequestDecision.Decline)">Decline</button>
+                </div>
+            }
+            else if (form.PendingDecision is { } decision)
+            {
+                <div class="confirm" role="group" aria-label="Confirm volunteer request decision">
+                    <p>Confirm that you want to @decision.ToLowerInvariant() this volunteer request.</p>
+                    <div class="actions">
+                        <button type="button" class="button button-primary" disabled="@form.Busy"
+                                @onclick="form.ConfirmDecisionAsync">Confirm</button>
+                        <button type="button" class="button button-secondary" disabled="@form.Busy"
+                                @onclick="form.CancelDecision">Cancel</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <p class="hint">This saved request cannot be changed.</p>
+            }
+        </section>
+    }
+}
+
+@code {
+    private VolunteerRequestReviewForm form = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        form = new VolunteerRequestReviewForm(Http);
+        await form.LoadAsync();
+    }
+
+    private static string StatusText(string status) => status switch
+    {
+        VolunteerRequestStatus.Approved => "Approved",
+        VolunteerRequestStatus.Declined => "Declined",
+        _ => "Pending",
+    };
+
+    private static string AccessText(string access) => access switch
+    {
+        VolunteerAccessValues.RoleActive => "Active",
+        VolunteerAccessValues.Restricted => "Restricted",
+        _ => "Not active",
+    };
+}
