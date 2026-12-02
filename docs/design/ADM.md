@@ -307,6 +307,8 @@ The dashboard includes **every configured relevant location even when no donatio
 - **Sources:** any failure reading INF, ADM, or VOL makes the whole answer `503 UNAVAILABLE`; the page then says the data is unavailable and drops any earlier answer.
 - **Privacy:** counts only; no volunteer id, name, or email.
 
+**Presentation from the same answer (#186).** Without any new field, request, or server change, the page adds: key facts as sentences; every unfilled shift soonest first (no time window, so no threshold is invented); coverage by location and America/Chicago day as a heatmap of held ÷ required in five steps (under 25%, 25–49%, 50–74%, 75–99%, 100%), each cell also printing its share and counts; and scheduled volunteer hours per location (shift length × approved sign-ups, and including those awaiting approval), ranked. All are sums or orderings of the server's figures (`DashboardInsights`), and the server still decides which shift is unfilled (§8.2.4). Assumption until `OI-37`: which figures the client wants, and that volunteer hours count scheduled shift length, not attendance. Chart colors pass the team's palette validator (approved `#3f8f57`, awaiting `#8a63c7`; the earlier awaiting color read as gray at 2.4:1).
+
 ### UC-ADM-manage-shifts: Create and configure volunteer shifts
 
 ```mermaid
