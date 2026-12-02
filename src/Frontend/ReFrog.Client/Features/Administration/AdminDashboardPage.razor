@@ -69,66 +69,47 @@ else if (view.Summary is { } summary)
         </dl>
 
         @* Issue #186: display-only views of the same answer (DashboardInsights); which figures matter is OI-37. *@
-        <section class="insight-card facts-card" aria-labelledby="facts-heading">
-            <h2 id="facts-heading">Key facts</h2>
-            <ul class="facts">
-                @foreach (var fact in insights.Facts)
-                {
-                    <li>@fact</li>
-                }
-            </ul>
-        </section>
-
         @if (insights.ShiftCount > 0)
         {
-            <div class="insight-grid">
-                <section class="insight-card" aria-labelledby="attention-heading">
-                    <h2 id="attention-heading">Needs attention <span class="count-pill" aria-hidden="true">@insights.Attention.Count</span></h2>
+            @if (insights.Attention.Count == 0)
+            {
+                <section class="attention-card attention-clear" aria-labelledby="attention-heading">
+                    <h2 id="attention-heading">
+                        <svg class="attention-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.7 2.7L16 9.8" /></svg>
+                        Needs attention
+                    </h2>
+                    <p class="all-clear">No unfilled shifts. Every shift has the volunteers it needs.</p>
+                </section>
+            }
+            else
+            {
+                @* The entrance and the dot's pulse run once, well under five seconds (WCAG 2.2.2), and not at all
+                   when the reader prefers reduced motion. *@
+                <section class="attention-card" aria-labelledby="attention-heading">
+                    <div class="attention-head">
+                        <h2 id="attention-heading">
+                            <svg class="attention-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5l9 16H3z" /><path d="M12 10v4.5M12 17.4v.01" /></svg>
+                            Needs attention
+                        </h2>
+                        <span class="attention-count">@insights.Attention.Count unfilled @(insights.Attention.Count == 1 ? "shift" : "shifts")</span>
+                    </div>
                     <p class="hint">Every unfilled shift, soonest first.</p>
-                    @if (insights.Attention.Count == 0)
-                    {
-                        <p class="all-clear">No unfilled shifts.</p>
-                    }
-                    else
-                    {
-                        <ol class="attention">
-                            @foreach (var item in insights.Attention)
-                            {
-                                <li>
+                    <ol class="attention">
+                        @for (var index = 0; index < insights.Attention.Count; index++)
+                        {
+                            var item = insights.Attention[index];
+                            <li style="--i: @index">
+                                <span class="attention-dot" aria-hidden="true"></span>
+                                <span class="attention-body">
                                     <span class="attention-where">@item.Location</span>
                                     <span class="attention-when">@DashboardView.When(item.Shift)</span>
-                                    <span class="attention-open">@item.Shift.Coverage.OpenCount open of @item.Shift.Coverage.RequiredCount</span>
-                                </li>
-                            }
-                        </ol>
-                    }
+                                </span>
+                                <span class="attention-open">@item.Shift.Coverage.OpenCount of @item.Shift.Coverage.RequiredCount open</span>
+                            </li>
+                        }
+                    </ol>
                 </section>
-
-                <section class="insight-card" aria-labelledby="hours-heading">
-                    <h2 id="hours-heading">Scheduled volunteer hours</h2>
-                    <p class="hint">Shift length × approved sign-ups. In brackets: including sign-ups awaiting approval.</p>
-                    <table class="hours-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Location</th>
-                                <th scope="col">Approved hours (incl. awaiting)</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var row in insights.Hours)
-                            {
-                                <tr title="@row.Location: @DashboardInsights.FormatHours(row.Approved) approved hours, @DashboardInsights.FormatHours(row.IncludingAwaiting) including awaiting approval">
-                                    <th scope="row">@row.Location</th>
-                                    <td>
-                                        <span class="hours-bar" aria-hidden="true"><span style="width: @BarWidth(row.Approved, insights)%"></span></span>
-                                        <span class="hours-value">@DashboardInsights.FormatHours(row.Approved) <span class="hours-incl">(@DashboardInsights.FormatHours(row.IncludingAwaiting))</span></span>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </section>
-            </div>
+            }
 
             <section class="insight-card" aria-labelledby="heatmap-heading">
                 <h2 id="heatmap-heading">Coverage by day</h2>
@@ -254,14 +235,6 @@ else if (view.Summary is { } summary)
     {
         view = new DashboardView(Http);
         await view.LoadAsync();
-    }
-
-    // Width of a decorative hours bar, relative to the location with the most approved hours.
-    private static string BarWidth(double hours, DashboardInsights insights)
-    {
-        var most = insights.Hours.Count == 0 ? 0 : insights.Hours.Max(x => x.Approved);
-        var percent = most <= 0 ? 0 : (int)Math.Round(hours * 100 / most);
-        return percent.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static int UnfilledShifts(DashboardResponse summary) =>

@@ -71,7 +71,7 @@ public sealed class DashboardInsightsTests
     }
 
     [TestMethod]
-    public void HoursAreShiftLengthTimesSignUpsRankedByApprovedHours()
+    public void ApprovedHoursAreShiftLengthTimesApprovedSignUps()
     {
         var insights = new DashboardInsights(new DashboardResponse(
         [
@@ -80,11 +80,9 @@ public sealed class DashboardInsightsTests
             Location("Site C"),
         ]));
 
-        Assert.AreEqual("Site B, Site A", string.Join(", ", insights.Hours.Select(x => x.Location)), "most approved first; no row without shifts");
-        Assert.AreEqual(new LocationVolunteerHours("Site B", 10, 10), insights.Hours[0], "4 h × 2 + 2 h × 1");
-        Assert.AreEqual(new LocationVolunteerHours("Site A", 4, 12), insights.Hours[1], "4 h × 1 approved; × 3 with the 2 awaiting");
-        Assert.AreEqual(14, insights.ApprovedHours);
+        Assert.AreEqual(14, insights.ApprovedHours, "4 h × 1 + 4 h × 2 + 2 h × 1; awaiting sign-ups do not count");
         Assert.AreEqual(2, insights.AwaitingApproval);
+        Assert.AreEqual(3, insights.ShiftCount);
     }
 
     [TestMethod]
@@ -98,33 +96,14 @@ public sealed class DashboardInsightsTests
     }
 
     [TestMethod]
-    public void FactsNameTheGapsTheNextUnfilledShiftTheWeakestLocationAndTheWaitingSignUps()
+    public void NoShiftsMeansNoDaysAndNothingNeedsAttention()
     {
-        var insights = new DashboardInsights(new DashboardResponse(
-        [
-            Location("Site A", Shift(MondayAfternoon, 4, required: 4, active: 3, pending: 0)),
-            Location("Site B", Shift(TuesdayAfternoon, 4, required: 4, active: 0, pending: 1), Shift(MondayEvening, 2, required: 1, active: 1, pending: 0)),
-        ]));
-
-        CollectionAssert.AreEqual(new List<string>
-        {
-            "2 of 3 shifts still need volunteers: 4 open spots.",
-            "Next unfilled shift: Site A, Monday, May 3, 2027, 2:00 p.m. to 6:00 p.m.",
-            "Lowest coverage: Site B, 2 of 5 spots held (40%).",
-            "1 sign-up is awaiting approval.",
-        }, insights.Facts.ToList());
-    }
-
-    [TestMethod]
-    public void FactsSayWhenEverythingIsCoveredOrNothingIsScheduled()
-    {
-        var covered = new DashboardInsights(new DashboardResponse([Location("Site A", Shift(MondayAfternoon, 4, required: 1, active: 1, pending: 0))]));
         var empty = new DashboardInsights(new DashboardResponse([Location("Site A")]));
 
-        CollectionAssert.AreEqual(new List<string> { "Every shift is covered." }, covered.Facts.ToList());
-        CollectionAssert.AreEqual(new List<string> { "No shifts have been created yet." }, empty.Facts.ToList());
         Assert.IsEmpty(empty.Days);
-        Assert.IsEmpty(empty.Hours);
+        Assert.IsEmpty(empty.Attention);
+        Assert.AreEqual(0, empty.ShiftCount);
+        Assert.AreEqual(0, empty.ApprovedHours);
     }
 
     private static DashboardLocation Location(string name, params DashboardShift[] shifts)

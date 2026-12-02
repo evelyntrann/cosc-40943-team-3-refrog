@@ -260,25 +260,18 @@ public sealed class AdminDashboardPageTests
 
     // Issue #186: the insight sections restate the same answer; the location cards and their hooks are unchanged.
     [TestMethod]
-    public void TheInsightSectionsShowFactsTheUnfilledShiftDailyCoverageAndHours()
+    public void NeedsAttentionStandsOutAndCoverageByDayShowsEachLocationsShare()
     {
         using var context = new BunitContext();
         var cut = Render(context, new ScriptedServer().Reply(HttpStatusCode.OK, ApiResponse.Success(Coverage)));
 
         cut.WaitForAssertion(() => Assert.HasCount(2, Locations(cut)));
-        var facts = cut.FindAll(".facts li").Select(x => Squash(x.TextContent)).ToList();
-        CollectionAssert.AreEqual(new List<string>
-        {
-            "1 of 3 shifts still need volunteers: 1 open spot.",
-            "Next unfilled shift: Commons, Monday, May 3, 2027, 9:00 a.m. to 1:00 p.m.",
-            "Lowest coverage: Commons, 4 of 5 spots held (80%).",
-            "3 sign-ups are awaiting approval.",
-        }, facts);
-
+        Assert.AreEqual("1 unfilled shift", Squash(cut.Find(".attention-card .attention-count").TextContent));
         var attention = cut.FindAll("ol.attention > li");
         Assert.HasCount(1, attention, "only the server's unfilled shift");
-        StringAssert.Contains(attention[0].TextContent, "Commons");
-        StringAssert.Contains(attention[0].TextContent, "1 open of 4");
+        Assert.AreEqual("Commons Monday, May 3, 2027, 9:00 a.m. to 1:00 p.m. 1 of 4 open", Squash(attention[0].TextContent));
+        Assert.AreEqual("--i: 0", attention[0].GetAttribute("style"), "the stagger index the entrance animation reads");
+        Assert.AreEqual("true", cut.Find(".attention-card h2 svg").GetAttribute("aria-hidden"), "the icon is decorative; the heading says it");
 
         var heatHeadings = cut.FindAll(".heatmap thead th").Select(x => Squash(x.TextContent)).ToList();
         CollectionAssert.AreEqual(new List<string> { "Location", "Mon May 3" }, heatHeadings, "one Chicago day, though a shift ends on May 4 in UTC");
@@ -287,9 +280,22 @@ public sealed class AdminDashboardPageTests
         Assert.AreEqual("80% 4/5", Squash(commonsCell.TextContent));
         Assert.IsTrue(cut.Find(".heatmap tbody tr:nth-child(2) td").ClassList.Contains("heat-5"));
 
-        var hours = cut.FindAll(".hours-table tbody tr").Select(x => Squash(x.TextContent)).ToList();
-        CollectionAssert.AreEqual(new List<string> { "Commons 6 (14)", "Village 4 (8)" }, hours, "most approved hours first");
+        Assert.IsEmpty(cut.FindAll(".facts"), "no key facts section");
+        Assert.IsEmpty(cut.FindAll(".hours-table"), "no hours section; the tile keeps the total");
         Assert.IsEmpty(cut.FindAll("button"), "the insights add no controls");
+    }
+
+    [TestMethod]
+    public void WhenEveryShiftIsCoveredNeedsAttentionSaysSo()
+    {
+        using var context = new BunitContext();
+        var covered = new DashboardResponse([Coverage.Locations[1]]);
+        var cut = Render(context, new ScriptedServer().Reply(HttpStatusCode.OK, ApiResponse.Success(covered)));
+
+        cut.WaitForAssertion(() => Assert.HasCount(1, Locations(cut)));
+        Assert.IsTrue(cut.Find(".attention-card").ClassList.Contains("attention-clear"));
+        StringAssert.Contains(cut.Find(".all-clear").TextContent, "No unfilled shifts");
+        Assert.IsEmpty(cut.FindAll("ol.attention"));
     }
 
     private static string Squash(string text) =>
