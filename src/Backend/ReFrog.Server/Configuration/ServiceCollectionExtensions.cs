@@ -80,6 +80,8 @@ public static class ServiceCollectionExtensions
             InfoDbContext.Configure(options, provider.GetRequiredService<SqlUnitOfWork>().Connection));
         services.AddScoped<IEventInfoStore, EfEventInfoStore>();
         services.AddScoped<InfoService>();
+        services.AddScoped<IRoleGuideStore, EfRoleGuideStore>();
+        services.AddScoped<RoleGuideService>();
         services.AddScoped<IEventConfigStore, EfEventConfigStore>();
         services.AddScoped<EventConfigService>();
         services.AddDbContext<AdmDbContext>((provider, options) =>
