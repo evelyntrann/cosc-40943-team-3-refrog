@@ -37,6 +37,12 @@
             <div class="form-alert" role="alert">@form.Error.Message</div>
         }
 
+        @if (claimMessage is not null)
+        {
+            <div class="form-alert" role="status">@claimMessage</div>
+            <p><a href="@claimDestination">Continue to your account</a></p>
+        }
+
         <p><a href="recover-account">Forgot your password?</a></p>
         <p class="register-link">Need an account? <a href="/register">Register</a></p>
     </section>
@@ -55,7 +61,25 @@
         var session = await form.SubmitAsync(ReturnPath);
         if (session is not null)
         {
+            claimMessage = session.VolunteerApprovalClaim switch
+            {
+                VolunteerApprovalClaimOutcome.Granted => "Volunteer access was granted from your saved approval.",
+                VolunteerApprovalClaimOutcome.AlreadyActive => "Your saved approval matched existing volunteer access.",
+                VolunteerApprovalClaimOutcome.NotRecorded =>
+                    "You are signed in, but volunteer access was not confirmed. Sign in again later to retry.",
+                VolunteerApprovalClaimOutcome.OutcomeUnknown =>
+                    "You are signed in, but the volunteer access result is not yet known.",
+                _ => null,
+            };
+            if (claimMessage is not null)
+            {
+                claimDestination = session.Destination;
+                return;
+            }
             Navigation.NavigateTo(session.Destination);
         }
     }
+
+    private string? claimMessage;
+    private string claimDestination = "/account";
 }

@@ -12,6 +12,7 @@ public sealed class SessionService(
     UserManager<AuthAccount> accounts,
     SignInManager<AuthAccount> signIn,
     IAdministratorSignInAudit administratorAudit,
+    VolunteerEmailApprovalService volunteerApprovals,
     TimeProvider clock,
     ILogger<SessionService> logger)
 {
@@ -93,6 +94,9 @@ public sealed class SessionService(
                 return Unavailable<SignInResponse>();
             }
 
+            var claim = await volunteerApprovals.ClaimAsync(
+                account.Id, account.NormalizedEmail!, account.EmailConfirmed, cancellationToken);
+
             var lifetime = isAdministrator ? TimeSpan.FromHours(4) : TimeSpan.FromDays(30);
             await signIn.SignInAsync(account, new AuthenticationProperties
             {
@@ -102,7 +106,7 @@ public sealed class SessionService(
             });
 
             return new(200, ApiResponse.Success(new SignInResponse(account.Id, account.Email!, isAdministrator,
-                SafeDestination(request.ReturnPath))));
+                SafeDestination(request.ReturnPath), claim.Outcome)));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
