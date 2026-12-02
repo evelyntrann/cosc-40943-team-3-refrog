@@ -19,6 +19,12 @@ The Administration (`ADM`) area lets authorized ReFrog organizers view a consoli
 
 ## Components & classes
 
+| Manual grant boundary | Status | Responsibility |
+|---|---|---|
+| Administrator grant page and `AdminVolunteerEmailApprovalEndpoints` | New, ADM | Present the current event, collect the email and confirmation, and reconcile an uncertain save. Reuse live administrator authorization and antiforgery. |
+| `VolunteerEmailApprovalService` | New, AUTH-owned | Resolve the verified sign-in identity, manage approval storage, and coordinate immediate grant and sign-in claim through the shared access and transaction contracts. |
+| `SessionService`, `EventConfigService`, `AssignmentService`, administrator audit | Reused boundaries | AUTH provides the sign-in hook, INF locks the selector, VOL confirms existing claims, and ADM supplies the administrator audit contract. |
+
 | Removal component | Status | Responsibility |
 |---|---|---|
 | Administrator removal view and endpoints | New, ADM | Load an opaque target and its current state, confirm an available choice, and reconcile by original attempt ID. Reuse live admin authorization and antiforgery. |
@@ -217,6 +223,44 @@ classDiagram
 **Integration boundary fixed by VOL:** ADM uses `AssignmentQueryService.CountsByShiftAsync(shiftIds)` for active/pending counts, and VOL uses `ShiftService.FindSignupCandidatesAsync(now)`, `FindByIdAsync(id)`, and `LockForAssignmentAsync(id)`. `ShiftService` returns UTC instants; user-facing time is `America/Chicago`. One location-level `required_count` default is configured per event; a shift copies it at creation and may be overridden by an administrator. `ACTIVE + PENDING <= shift.required_count` must hold after every successful change. Assignment approval/denial goes through VOL's `AssignmentService`, never direct writes to `shift_assignment`.
 
 ## Sequence
+
+### UC-ADM-grant-volunteer-access: Add a volunteer by email
+
+**Designed against:** `cd7846f` (#149). **Realizes:** `UC-ADM-grant-volunteer-access`. **Depends on:** `BR-volunteer-role-approval`, `BR-volunteer-role-lifecycle`, `FR-AUTH-account-signup`, `FR-AUTH-volunteer-role`, `FR-AUTH-volunteer-lifecycle`, `FR-SAVE-confirmed-success`, `FR-SAVE-unknown-outcome`, `SEC-audit-log`, and architecture §8.
+
+```mermaid
+sequenceDiagram
+    actor A as Administrator
+    participant UI as Admin grant page
+    participant ADM as ADM grant endpoints
+    participant INF as INF EventConfigService
+    participant AUTH as AUTH grant service
+    participant VOL as VOL AssignmentService
+    participant AUD as Administrator audit
+    A->>UI: Open Add volunteer by email (1)
+    UI->>ADM: Load authorized grant context (2)
+    ADM->>INF: Resolve current event after admin authorization (2)
+    ADM-->>UI: Event context and email form (2)
+    A->>UI: Enter email and confirm (3)
+    UI->>ADM: POST email and confirmation context (3)
+    ADM->>ADM: Reauthorize, check antiforgery and validate email (4)
+    ADM->>INF: Lock current event in shared transaction (4)
+    ADM->>AUTH: Resolve verified sign-in account and lock approval key (4)
+    alt One verified match eligible for grant (5)
+        AUTH->>AUTH: Stage event-scoped role and approval (5)
+        AUTH->>VOL: Confirm existing same-event pending claims (5)
+        ADM->>AUD: Stage administrator grant audit (5)
+        ADM->>ADM: Commit together (5)
+        ADM-->>UI: Confirm granted access (6)
+    else No eligible match (4b)
+        AUTH->>AUTH: Stage outstanding event/email approval (4b)
+        ADM->>AUD: Stage administrator approval audit (4b)
+        ADM->>ADM: Commit together (4b)
+        ADM-->>UI: Confirm approval awaits verified sign-in (4b)
+    end
+```
+
+On a later successful credential check (4b), AUTH invokes the shared claim operation before issuing the session response. In one transaction, use the same INF selector lock, lock and re-read the authenticated account and approval, and check verified email, event, restriction, and revocation. For a claim that creates access, stage the role, claimed approval, same-event assignment confirmations and grant audit, then commit. If the role already exists for the same event, resolve an otherwise valid approval as claimed without replaying the grant or recording a duplicate grant audit. AUTH reports the claim separately from sign-in. See [AUTH sign-in integration](AUTH.md#manual-volunteer-approval-claim).
 
 ### UC-ADM-view-dashboard: View the event dashboard
 
@@ -565,6 +609,12 @@ sequenceDiagram
 
 ## API contract
 
+| Grant endpoint | Caller | Input | Result |
+|---|---|---|---|
+| `GET /api/v1/admin/volunteer-email-approvals/context` | Live administrator | None | Current event identity for confirmation. Use shared auth and availability responses, including `NO_CURRENT_EVENT` when no event is configured. |
+| `POST /api/v1/admin/volunteer-email-approvals` | Live administrator with antiforgery proof | Email, attempt ID and original event ID from the displayed context | `201 GRANTED` or `201 AWAITING_VERIFIED_SIGN_IN` for a committed change. `200 EXISTING` for already-saved state from a different attempt. A replay of a recorded attempt returns its historical result. Return attempt ID, event ID, and saved outcome. Use shared auth, antiforgery and validation errors. `409 ACCOUNT_RESOLUTION_REQUIRED` for multiple matches, `409 VOLUNTEER_ACCESS_INACTIVE` for a restricted account, `409 REQUEST_ID_REUSED` for changed input on a saved attempt, `409 NO_CURRENT_EVENT` or `409 EVENT_CONTEXT_STALE` for event guards, `503 UNAVAILABLE` for unreadable dependencies, `503 NOT_RECORDED` for a confirmed save failure, and `503 REQUEST_OUTCOME_UNKNOWN` when commit may have succeeded. INF determines grant scope. |
+| `GET /api/v1/admin/volunteer-email-approvals/attempts/{attemptId}?eventId={eventId}` | Live administrator who submitted the attempt | Original attempt ID and event ID | `200` with the recorded outcome of that attempt and the approval's latest disposition, including after rollover. This is historical evidence. `404 NOT_FOUND` for missing or out-of-scope evidence and `503 UNAVAILABLE` when it cannot be read. Neither settles an uncertain write. Return shared auth errors where applicable. |
+
 Removal uses the shared ADM envelope. The target kind is `ACCOUNT` or `EMAIL_APPROVAL`. The choices are `REMOVE_ROLE`, `REMOVE_ROLE_AND_RESTRICT`, and `REVOKE_APPROVAL`. Use opaque IDs. The client generates one UUID `attemptId` per confirmed operation and keeps it through recovery.
 
 | Removal endpoint | Caller and input | Success | Refusal and failure |
@@ -619,6 +669,22 @@ Every route is under `/api/v1/admin` and answers in the shared `ApiResponse<T>` 
 **Cross-area contract to confirm:** Shift creation must expose one stable identifier and shared interpretation of required count / assigned count to `VOL`; donation and shopping provide aggregated counts by location and event with no personally identifying data needed by the dashboard. Recipient selection is owned by `VOL`/identity records, while the shared Notification adapter sends messages. API authentication derives administrator identity from the verified session/token; a request body cannot self-declare administrator privileges.
 
 ## Key decisions
+
+**Grant by verified sign-in identity.** The ADM endpoint uses the existing live `AdminAuthorization` and admin write conventions. Reuse AUTH registration's email validation and Identity normalization. The AUTH-owned lookup uses the unique `AuthAccount.NormalizedEmail` key and persisted `EmailConfirmed` established by registration. The existing account directory serves display lookups. Invalid email returns a field error. More than one normalized account match is ambiguous (4c), even if only one candidate is verified. One unverified match is eligible only for the pending-approval path. An explicit restriction prevents direct grant and claim without changing the restriction or approval. Claim rechecks the authenticated account's currently stored verified sign-in address. An existing grant remains tied to the account ID when its verified email changes. Rejected alternatives include matching profile or affiliation email, creating an account from admin input, and granting access before proof.
+
+**Share the grant operation across ADM and AUTH.** The ADM grant service invokes AUTH's identity and role operations. AUTH's `SessionService` invokes the claim operation after a successful credential check. Both use INF's `GetCurrentEventForUpdateAsync` and `SqlUnitOfWork`. Authorize writes against the locked current event and retain the original event ID on the approval. For a matching account, take the AUTH account lock, then the approval row or key, then VOL's assignment locks. For an absent match, protect the normalized Identity email lookup through the pending commit and take the approval key after that lookup. Revalidate match and access before staging changes. Removal and revocation must use the same ordering for the applicable keys. Rejected alternatives include retargeting an older approval after rollover or issuing the role and marking the claim in separate commits.
+
+INF's existing selector uses an indexed lock, including the absent current-event key, and holds it through transaction end (#122). The event it supplies is the single `PLANNED` or `ACTIVE` event. A rollover writer must serialize on that selector before changing it. The grant and claim also check the AUTH lifecycle cutoff from #150 using the injected clock. The precise cutoff is still a dependency. AUTH's store must protect a missing normalized-email match against a competing registration, and protect the missing approval key against insertion, until commit. Verify those guarantees in SQL Server without prescribing the exact SQL in the business service.
+
+**Duplicate handling uses saved state.** Under the approval key lock, return an existing current grant or outstanding approval rather than writing another. The database enforces the outstanding-approval invariant for the event/email pair. Preserve terminal history and avoid replaying a previously claimed or revoked approval. The shared staged audit records administrator approval and any new role grant without exposing raw email in logs. Neither route creates a shift assignment, changes a VOL request or TCU verification, or dispatches an invitation. VOL owns confirmation of existing pending claims and leaves other events untouched.
+
+**Reconcile by exact attempt.** The form creates one attempt ID before submission and retains it with the original event context and email on retry. Persist the attempt ID and original outcome with a successful change in the same transaction, keyed to the initiating administrator. Check for a recorded attempt before applying the current-event write guard. Same input returns the historical result without writing; changed input is refused. A competing submission that finds saved state returns `EXISTING` without claiming it created that state. After an ambiguous POST, the form uses the read-back GET and retains the input. If the lookup cannot verify that attempt, show the outcome as unconfirmed. Retrying uses the same attempt and original event. A new event requires a new explicit confirmation. Rejected alternative: looking up event and email alone, which can mistake another administrator's commit for this attempt.
+
+**Audit the administrator's action and any later grant.** Record a pending approval once with the original administrator, approval and event identifiers, and time. An immediate verified-account grant uses one audit entry for the complete action. A later claim that creates access stages one grant audit entry in the same transaction, attributed to the original approving administrator, using the claim time and stable identifiers. If access is already active, record the resolution on the approval without a second grant or assignment change. A duplicate read or refused operation records no grant action.
+
+**Preserve ordinary sign-in on a failed claim.** AUTH reports the claim as unavailable or unconfirmed while preserving an otherwise successful sign-in. Confirmed rollback permits a later sign-in to retry an outstanding approval. When commit cannot be established, subsequent protected checks read authoritative access and another claim attempt rechecks persisted state before writing. The sign-in result must distinguish successful authentication from confirmation of volunteer access. Rejected alternative: treating valid authentication as proof of a saved grant.
+
+Retry the claim only on a later successful credential sign-in. The claim is never initiated by registration, cookie refresh, or a profile read.
 
 **Confirm the exact target state.** Bind the opaque confirmation to the initiating administrator, target kind and ID, original event, allowed choices, and the observed AUTH state. That state covers role/grant identity, access generation and restriction for an account, and approval revision and matched identity for an approval. Re-read applicable approvals and assignments under their locks. The assignment list is outside the confirmation so a newly held slot can enter the same cleanup. An accountless approval offers revocation only. Account removal uses the selected account and revokes outstanding approvals that could restore that account for the original event. Approval revocation identifies a single approval and must never act on an unrelated account or approval. AUTH must resolve matched-approval and role-absent choice rules before build.
 
@@ -677,6 +743,18 @@ After an ambiguous response, the client looks up the original attempt first. A s
 **13. Creating a shift is idempotent.** Choose: the page sends one `requestId` per form fill, stored uniquely with the shift; a retry with the same input returns the existing shift, and the same ID with different input is refused. Reject: no key, which lets a lost response plus a retry create two shifts. Reason: `ROB-duplicate-submission`, and the same pattern as registration ([AUTH.md](AUTH.md)).
 
 ## Data model
+
+AUTH owns the email approval record behind its shared grant service. Store the original INF event ID, Identity-normalized sign-in email key, approving administrator ID, approval timestamp, and unique attempt identity for that administrator with the original committed outcome. Record claim against the stable account ID and preserve claim or revocation history under `OI-6`. An immediate grant records the approval as claimed in the grant transaction. Enforce at most one outstanding approval per event and normalized email. The shared AUTH access record remains authoritative for permissions, and ADM reuses its audit store. Approval and request history are separate records.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Outstanding: approval recorded for later verified sign-in
+    [*] --> Claimed: immediate verified-account grant
+    Outstanding --> Claimed: verified matching sign-in and eligible original event
+    Outstanding --> Revoked: administrator revokes approval
+```
+
+An event cutoff makes an outstanding approval ineligible without authorizing a new stored status or deleting history. The cutoff comes from the lifecycle contract in #150.
 
 AUTH owns the access generation for a stable account and event. Account removal advances it atomically when there is a removal effect. AUTH exposes durable evidence of a grant ending by explicit removal or the agreed annual cutoff. AUTH owns outstanding approvals and their revocation history. For an accountless approval key, retain enough event and normalized sign-in email history to invalidate a confirmation issued before revocation, including when the earlier confirmation had no saved attempt. Bind confirmation to the approval key's observed revision so the same empty state cannot recur after revocation. ADM owns removal attempt results and stages them alongside the existing audit entry. Retention remains under `OI-6`.
 
@@ -803,6 +881,17 @@ Tests below are **specifications**, not code. They correspond to each main path 
 | Notification partial/ambiguous outcome | Integration with fake provider | Partial acceptance or timeout does not incorrectly report all recipients as sent; retry does not intentionally duplicate previously confirmed recipients |
 | Time-zone boundary | Unit | A shift scheduled/displayed across daylight-saving transitions obeys configured `America/Chicago` semantics and validates the actual event operating window |
 | Audit/privacy | Integration | Successful admin shift changes generate audit entries; logs and normal dashboard results exclude secrets and unnecessary volunteer PII |
+| `UC-ADM-grant-volunteer-access` main | SQL Server integration + client | Commit approval, event-scoped role, same-event pending confirmations, and audit atomically. Other-event assignments, VOL requests and TCU verification stay unchanged. A later verified email change on the same account preserves access. |
+| `UC-ADM-grant-volunteer-access` 2a | Integration | Reject signed-out, non-admin, unreadable authorization and invalid-antiforgery requests without writes. |
+| `UC-ADM-grant-volunteer-access` 3a | Client | Cancel sends no POST. |
+| `UC-ADM-grant-volunteer-access` 4a | Integration + client | Reject invalid email with a field error and retain the entered value. |
+| `UC-ADM-grant-volunteer-access` 4b | SQL Server integration + client | Commit a pending approval and audit together. No access until verified matching sign-in. Wrong, unverified, affiliation-only or profile-only identity cannot claim it. |
+| `UC-ADM-grant-volunteer-access` 4c | Integration with controlled AUTH lookup | Ambiguous identity returns account-resolution error and writes nothing. |
+| `UC-ADM-grant-volunteer-access` 5a | SQL Server integration | Concurrent or repeated grants and claims produce one effective grant. A matching outstanding approval can be marked claimed for an already-active account without another grant. |
+| `UC-ADM-grant-volunteer-access` 5b | SQL Server integration + client | Inject failures after staging and at commit. Check atomic rollback or honest uncertain outcome, original-event read-back, safe retry, and ordinary sign-in with a separate unconfirmed claim result. |
+| Manual grant attempt recovery | SQL Server integration + client | Lose the winning POST response, race a second administrator and roll to a new event. Only the winner's saved attempt verifies its original result. A missing, unauthorized or unavailable read-back cannot confirm a save. Same-input replay adds no audit or grant. A recorded attempt rejects changed input. |
+| Manual grant audit and sign-in result | SQL Server integration + client | Verify one audit for immediate grant or pending approval, then original-administrator attribution if a later claim creates access. An already-active claim changes only approval state. A known failure and an unknown commit both preserve a valid sign-in and display distinct claim outcomes. |
+| Manual grant lifecycle races | SQL Server integration | Race claim or direct grant against rollover, revocation and restriction. No cross-event grant, restoration through an older approval, or duplicate grant audit. No invitation is sent. |
 | `UC-ADM-review-volunteer-request` main, approve | SQL Server integration + client | List and detail identify the selected request. The committed approval, event-scoped role, applicable VOL confirmation and one audit row agree. Other-event assignments and TCU verification stay unchanged. The UI confirms after commit. |
 | `UC-ADM-review-volunteer-request` main, decline | SQL Server integration + client | Commit the decline and one audit row, with AUTH state, assignments and verification unchanged. Show the saved decision. Neither decision dispatches a participant notification. |
 | `UC-ADM-review-volunteer-request` 2a | Integration | Each route rejects signed-out, non-admin and unreadable admin-role cases before returning request data or writing anything. |
@@ -835,11 +924,16 @@ Tests below are **specifications**, not code. They correspond to each main path 
 
 No architecture change for `UC-ADM-review-volunteer-request`. Architecture §5.2 already assigns ADM the decision, VOL the request, and AUTH the access state.
 
+`UC-ADM-grant-volunteer-access` uses those ownership boundaries and adds no architecture decision.
+
 **Administration includes `UC-ADM-review-volunteer` in its responsibility in architecture §5.2.** The existing architecture already identifies Administration, Volunteer Scheduling, shared Authentication/Notifications and the supporting Donation/Shopping areas. **A future clarification is needed** on canonical event/location operating-window ownership and notification-provider/dispatch semantics; if this changes component responsibilities or dependencies, update `architectural-design.md` and record an appropriate `KD-*` decision **in the same PR** before implementing that change.
 
 **`UC-ADM-manage-shifts` revision (issue #108):** architecture §5.2 now records INF as the owner of events, locations, and operating hours, with Administration and Volunteer Scheduling depending on INF for them, and replaces the note that folded location setup into Administration with `OI-31`. [VOL.md](VOL.md) and [INF.md](INF.md) were updated in the same pull request to name INF's `EventConfigService`.
 
 ## Open questions & risks
+
+- **Shared contracts.** Confirm #150's event cutoff, account locking and enlistment, VOL's assignment-confirmation and concurrent sign-up or denial contracts, and the removal design's revocation contract. Confirm AUTH can stage the ADM audit through the same transaction. If same-event pending claims coexist with an already-active role, confirm reconciliation with VOL before implementation.
+- **Retry after an existing-state response and later revocation.** The merged [removal design](#uc-adm-remove-volunteer-access-remove-volunteer-access) calls for an `EXISTING` attempt receipt and a confirmation bound to the observed AUTH access generation or approval revision. The receipt records the result without creating another approval. The revision guard must also cover an old attempt with no receipt. Confirm the shared contract with AUTH before either build, then carry it through the grant API, persistence, and test specifications above. Use read-back for uncertain outcomes. A fresh grant after revocation requires explicit confirmation against current state.
 
 | Removal dependency | Required resolution before build |
 |---|---|
