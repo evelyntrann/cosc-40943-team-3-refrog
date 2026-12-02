@@ -27,7 +27,17 @@ public sealed class VolunteerAuthorization(
         LoggerMessage.Define(LogLevel.Error, new EventId(7302, "VolunteerAuthorizationUnavailable"),
             "Volunteer authorization state could not be established");
 
-    public async Task<VolunteerAccess> RequireVolunteerUserAsync(ClaimsPrincipal principal)
+    public Task<VolunteerAccess> RequireVolunteerUserAsync(ClaimsPrincipal principal) =>
+        AuthorizeAsync(principal, allowRestricted: false);
+
+    /// <summary>
+    /// Authenticates the caller without blocking restricted accounts, used for viewing past credited hours
+    /// (<c>UC-VOL-view-schedule</c>, VOL.md open question #10).
+    /// </summary>
+    public Task<VolunteerAccess> RequireSignedInUserAsync(ClaimsPrincipal principal) =>
+        AuthorizeAsync(principal, allowRestricted: true);
+
+    private async Task<VolunteerAccess> AuthorizeAsync(ClaimsPrincipal principal, bool allowRestricted)
     {
         ArgumentNullException.ThrowIfNull(principal);
         if (principal.Identity?.IsAuthenticated != true)
@@ -44,7 +54,7 @@ public sealed class VolunteerAuthorization(
             }
 
             // 1a guard: Volunteer privileges revoked or restricted
-            if (await accounts.IsInRoleAsync(account, VolunteerRestrictedRole))
+            if (!allowRestricted && await accounts.IsInRoleAsync(account, VolunteerRestrictedRole))
             {
                 return Refuse(403, ApiErrorCategory.Authorization, "VOLUNTEER_ACCESS_INACTIVE",
                     "Volunteer access is inactive. Administrator review is required.");

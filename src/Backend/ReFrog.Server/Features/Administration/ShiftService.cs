@@ -41,6 +41,33 @@ public sealed class ShiftService(IShiftStore store, EventConfigService events)
         return shift is null ? null : await WithEventStatusAsync(shift, cancellationToken);
     }
 
+    /// <summary>Shifts for the requested ids, including ended shifts, ordered by start time.</summary>
+    public async Task<IReadOnlyList<ScheduledShift>> FindByIdsAsync(
+        IReadOnlyCollection<Guid> shiftIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(shiftIds);
+        if (shiftIds.Count == 0)
+        {
+            return [];
+        }
+
+        var shifts = await store.FindByIdsAsync(shiftIds, cancellationToken);
+        if (shifts.Count == 0)
+        {
+            return [];
+        }
+
+        var eventStatuses = new Dictionary<Guid, string>();
+        foreach (var eventId in shifts.Select(s => s.EventId).Distinct())
+        {
+            var configured = await events.FindEventAsync(eventId, cancellationToken)
+                ?? throw new InvalidOperationException("A stored shift refers to an event INF does not have.");
+            eventStatuses[eventId] = configured.Status;
+        }
+
+        return shifts.Select(shift => ToScheduled(shift, eventStatuses[shift.EventId])).ToList();
+    }
+
     /// <summary>
     /// Reads the shift with its row locked until the caller's shared transaction (<c>SqlUnitOfWork.BeginAsync</c>)
     /// ends, so sign-ups, cancellations, and capacity edits on one shift run one after another.

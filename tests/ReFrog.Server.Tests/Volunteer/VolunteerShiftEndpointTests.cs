@@ -484,6 +484,9 @@ public sealed class VolunteerShiftEndpointTests
         public Task<IReadOnlySet<Guid>> ListHeldShiftIdsForVolunteerAsync(Guid volunteerId, CancellationToken cancellationToken) =>
             inner.ListHeldShiftIdsForVolunteerAsync(volunteerId, cancellationToken);
 
+        public Task<IReadOnlyList<ShiftAssignment>> ListHeldAssignmentsForVolunteerAsync(Guid volunteerId, CancellationToken cancellationToken) =>
+            inner.ListHeldAssignmentsForVolunteerAsync(volunteerId, cancellationToken);
+
         public Task<IReadOnlySet<Guid>> ListDeniedShiftIdsForVolunteerAsync(Guid volunteerId, CancellationToken cancellationToken) =>
             inner.ListDeniedShiftIdsForVolunteerAsync(volunteerId, cancellationToken);
 

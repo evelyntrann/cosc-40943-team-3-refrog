@@ -63,6 +63,8 @@ public interface IShiftStore
 {
     Task<StoredShift?> FindByIdAsync(Guid shiftId, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<StoredShift>> FindByIdsAsync(IReadOnlyCollection<Guid> shiftIds, CancellationToken cancellationToken);
+
     Task<StoredShift?> FindByRequestIdAsync(Guid requestId, CancellationToken cancellationToken);
 
     /// <summary>The event's shifts that start after <paramref name="now"/>, earliest first.</summary>

@@ -84,6 +84,24 @@ public static class VolunteerEndpoints
             return Results.Ok(ApiResponse.Success(outcome.Result!));
         });
 
+        app.MapGet("/api/v1/me/schedule", async (
+            HttpContext context,
+            [FromServices] VolunteerAuthorization auth,
+            [FromServices] ScheduleService scheduleService,
+            CancellationToken cancellationToken) =>
+        {
+            var access = await auth.RequireSignedInUserAsync(context.User);
+            if (!access.Granted)
+            {
+                return Results.Json(
+                    ApiResponse.Failure<VolunteerScheduleDto>(access.Refusal!),
+                    statusCode: access.StatusCode);
+            }
+
+            var schedule = await scheduleService.GetScheduleAsync(access.Actor!.AccountId, cancellationToken);
+            return Results.Ok(ApiResponse.Success(schedule));
+        });
+
         return app;
     }
 }
