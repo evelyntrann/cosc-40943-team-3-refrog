@@ -18,6 +18,23 @@ public sealed class EfShiftStore(AdmDbContext db, SqlUnitOfWork unitOfWork, ILog
         return shift is null ? null : ToStored(shift);
     }
 
+    public async Task<IReadOnlyList<StoredShift>> FindByIdsAsync(
+        IReadOnlyCollection<Guid> shiftIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(shiftIds);
+        if (shiftIds.Count == 0)
+        {
+            return [];
+        }
+
+        await unitOfWork.JoinIfOpenAsync(db, cancellationToken);
+        var shifts = await db.Shifts.AsNoTracking()
+            .Where(x => shiftIds.Contains(x.Id))
+            .OrderBy(x => x.StartsAt).ThenBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+        return shifts.Select(ToStored).ToList();
+    }
+
     public async Task<StoredShift?> FindByRequestIdAsync(Guid requestId, CancellationToken cancellationToken)
     {
         await unitOfWork.JoinIfOpenAsync(db, cancellationToken);

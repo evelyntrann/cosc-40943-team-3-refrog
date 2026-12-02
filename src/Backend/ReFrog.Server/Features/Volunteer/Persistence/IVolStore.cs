@@ -27,6 +27,10 @@ public interface IVolStore
     Task<IReadOnlySet<Guid>> ListHeldShiftIdsForVolunteerAsync(
         Guid volunteerId, CancellationToken cancellationToken);
 
+    /// <summary>The volunteer's held (ACTIVE and PENDING) assignments, including status.</summary>
+    Task<IReadOnlyList<ShiftAssignment>> ListHeldAssignmentsForVolunteerAsync(
+        Guid volunteerId, CancellationToken cancellationToken);
+
     Task<IReadOnlySet<Guid>> ListDeniedShiftIdsForVolunteerAsync(
         Guid volunteerId, CancellationToken cancellationToken);
 

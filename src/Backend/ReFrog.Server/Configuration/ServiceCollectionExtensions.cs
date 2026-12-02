@@ -96,6 +96,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAssignmentQueryService, AssignmentQueryService>();
         services.AddScoped<VolunteerAuthorization>();
         services.AddScoped<AssignmentService>();
+        services.AddScoped<ScheduleService>();
         if (string.Equals(configuration["Email:Provider"], "MicrosoftGraph", StringComparison.OrdinalIgnoreCase))
         {
             services.AddHttpClient<IEmailSender, MicrosoftGraphEmailSender>();

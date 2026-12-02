@@ -48,7 +48,7 @@ public sealed class EfEventConfigStore(InfoDbContext db, SqlUnitOfWork unitOfWor
             .OrderBy(x => x.Name)
             .ToListAsync(cancellationToken);
         return locations
-            .Select(x => new ConfiguredLocation(x.Id, x.Name, x.Status, x.Schedules
+            .Select(x => new ConfiguredLocation(x.Id, x.Name, x.Address, x.Status, x.Schedules
                 .Select(s => new OperatingHours(ParseDay(s.DayOfWeek), s.OpenTime, s.CloseTime))
                 .OrderBy(h => h.Day).ThenBy(h => h.Opens)
                 .ToList()))

@@ -94,6 +94,16 @@ public sealed class EfVolStore(VolDbContext db, SqlUnitOfWork unitOfWork, ILogge
         return ids.ToHashSet();
     }
 
+    public async Task<IReadOnlyList<ShiftAssignment>> ListHeldAssignmentsForVolunteerAsync(
+        Guid volunteerId, CancellationToken cancellationToken)
+    {
+        await unitOfWork.JoinIfOpenAsync(db, cancellationToken);
+        return await db.ShiftAssignments.AsNoTracking()
+            .Where(x => x.VolunteerId == volunteerId && (x.Status == AssignmentStatus.Active || x.Status == AssignmentStatus.Pending))
+            .OrderBy(x => x.AssignedAt).ThenBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlySet<Guid>> ListDeniedShiftIdsForVolunteerAsync(
         Guid volunteerId, CancellationToken cancellationToken)
     {
