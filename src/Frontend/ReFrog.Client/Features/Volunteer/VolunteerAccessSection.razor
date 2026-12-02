@@ -1,0 +1,63 @@
+@using ReFrog.Contracts.IdentityVerification
+@using ReFrog.Contracts.Volunteer
+@inject HttpClient Http
+
+<section aria-labelledby="volunteer-access-heading">
+    <h2 id="volunteer-access-heading">Volunteer access</h2>
+    @if (form.Busy && form.Status is null)
+    {
+        <p role="status">Checking volunteer access…</p>
+    }
+    @if (form.Message is { } message)
+    {
+        <p role="status">@message</p>
+    }
+    @if (form.OutcomeUnknown)
+    {
+        <p role="status">Your submission is still unconfirmed.</p>
+        <button type="button" disabled="@form.Busy" @onclick="form.CheckSubmissionAsync">Check submission</button>
+    }
+    @if (form.SavedResult is { } receipt)
+    {
+        <p role="status">Your request for the @receipt.EventYear event was recorded as pending. Check current status below.</p>
+    }
+    @if (form.Status is { } status)
+    {
+        <p>Event: @status.EventYear</p>
+        @if (status.VolunteerAccess == VolunteerAccessValues.Restricted)
+        {
+            <p>Volunteer access is inactive. Administrator review is required.</p>
+        }
+        else if (status.VolunteerAccess == VolunteerAccessValues.RoleActive)
+        {
+            <p>You have volunteer access for this event.</p>
+        }
+        else if (status.DeclinedForEvent)
+        {
+            <p>Your request was declined. You may request again next year, or an administrator may grant access manually.</p>
+        }
+        else if (status.CurrentRequest?.Status == VolunteerRequestStatus.Pending)
+        {
+            <p>Volunteer access pending approval. A pending request grants no volunteer permissions.</p>
+        }
+        @if (status.HistoricalApproval is not null)
+        {
+            <p>A previous request for this event was approved. Current access is shown separately.</p>
+        }
+        @if (status.CanRequest)
+        {
+            <button type="button" disabled="@form.Busy" @onclick="form.SubmitAsync">Become a volunteer</button>
+        }
+    }
+    <button type="button" disabled="@form.Busy" @onclick="form.RefreshAsync">Refresh volunteer access</button>
+</section>
+
+@code {
+    private VolunteerAccessRequestForm form = null!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        form = new VolunteerAccessRequestForm(Http);
+        await form.RefreshAsync();
+    }
+}

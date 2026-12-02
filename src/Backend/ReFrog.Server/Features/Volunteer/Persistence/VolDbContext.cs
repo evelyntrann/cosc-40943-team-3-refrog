@@ -19,6 +19,27 @@ public sealed class VolDbContext(DbContextOptions<VolDbContext> options) : DbCon
         ArgumentNullException.ThrowIfNull(modelBuilder);
         modelBuilder.HasDefaultSchema(Schema);
 
+        modelBuilder.Entity<VolunteerAccessRequest>(entity =>
+        {
+            entity.ToTable("VolunteerAccessRequests", table => table.HasCheckConstraint(
+                "CK_VolunteerAccessRequest_Status", "[Status] IN ('PENDING', 'APPROVED', 'DECLINED')"));
+            entity.HasKey(request => request.Id);
+            entity.Property(request => request.Status).HasMaxLength(16).IsRequired();
+            entity.HasIndex(request => new { request.AccountId, request.EventId, request.Generation })
+                .IsUnique().HasDatabaseName(VolunteerAccessRequestStore.RequestScopeIndex);
+            entity.HasIndex(request => new { request.EventId, request.Status });
+        });
+
+        modelBuilder.Entity<VolunteerAccessAttempt>(entity =>
+        {
+            entity.ToTable("VolunteerAccessAttempts", table => table.HasCheckConstraint(
+                "CK_VolunteerAccessAttempt_Outcome", "[Outcome] IN ('CREATED', 'EXISTING')"));
+            entity.HasKey(attempt => new { attempt.AccountId, attempt.AttemptId });
+            entity.Property(attempt => attempt.Outcome).HasMaxLength(16).IsRequired();
+            entity.HasOne<VolunteerAccessRequest>().WithMany().HasForeignKey(attempt => attempt.RequestId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<ShiftAssignment>(entity =>
         {
             entity.ToTable("ShiftAssignments", table =>
