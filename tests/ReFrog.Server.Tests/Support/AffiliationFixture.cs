@@ -109,7 +109,9 @@ internal sealed partial class AffiliationFixture : IAsyncDisposable
         {
             db.VolunteerEventAccesses.Add(new VolunteerEventAccess
             {
-                AccountId = account, EventId = eventId, GrantedAt = Now.AddMinutes(-1),
+                AccountId = account,
+                EventId = eventId,
+                GrantedAt = Now.AddMinutes(-1),
             });
             return db.SaveChangesAsync();
         });

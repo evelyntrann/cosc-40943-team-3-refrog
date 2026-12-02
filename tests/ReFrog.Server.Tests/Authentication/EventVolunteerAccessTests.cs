@@ -35,9 +35,13 @@ public sealed class EventVolunteerAccessTests
         {
             var other = new ReFrogEvent
             {
-                Id = Guid.NewGuid(), EventYear = 2026, StartDate = new DateOnly(2026, 4, 26),
-                EndDate = new DateOnly(2026, 5, 4), Status = ReFrogEventStatus.Closed,
-                DailyOperatingHoursDescription = "Test hours", CampusOverview = "Test event",
+                Id = Guid.NewGuid(),
+                EventYear = 2026,
+                StartDate = new DateOnly(2026, 4, 26),
+                EndDate = new DateOnly(2026, 5, 4),
+                Status = ReFrogEventStatus.Closed,
+                DailyOperatingHoursDescription = "Test hours",
+                CampusOverview = "Test event",
             };
             db.Events.Add(other);
             await db.SaveChangesAsync();
@@ -86,7 +90,9 @@ public sealed class EventVolunteerAccessTests
             original.RevokedAt = now;
             db.VolunteerEventAccesses.Add(new VolunteerEventAccess
             {
-                AccountId = account, EventId = current.Id, Generation = 1,
+                AccountId = account,
+                EventId = current.Id,
+                Generation = 1,
             });
             await db.SaveChangesAsync();
         });
@@ -117,7 +123,9 @@ public sealed class EventVolunteerAccessTests
         {
             db.VolunteerEventAccesses.Add(new VolunteerEventAccess
             {
-                AccountId = account, EventId = invalidEventId, GrantedAt = AffiliationFixture.Now,
+                AccountId = account,
+                EventId = invalidEventId,
+                GrantedAt = AffiliationFixture.Now,
             });
             return db.SaveChangesAsync();
         });
