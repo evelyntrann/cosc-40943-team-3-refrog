@@ -23,6 +23,41 @@ namespace ReFrog.Server.Features.Volunteer.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("ReFrog.Server.Features.Volunteer.Persistence.VolunteerAccessRequest", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("AccountId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("EventId").HasColumnType("uniqueidentifier");
+                    b.Property<long>("Generation").HasColumnType("bigint");
+                    b.Property<DateTimeOffset>("RequestedAt").HasColumnType("datetimeoffset");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(16).HasColumnType("nvarchar(16)");
+                    b.Property<DateTimeOffset>("StatusChangedAt").HasColumnType("datetimeoffset");
+                    b.HasKey("Id");
+                    b.HasIndex("EventId", "Status");
+                    b.HasIndex("AccountId", "EventId", "Generation").IsUnique()
+                        .HasDatabaseName("UQ_VolunteerAccessRequest_Account_Event_Generation");
+                    b.ToTable("VolunteerAccessRequests", "vol", t => t.HasCheckConstraint(
+                        "CK_VolunteerAccessRequest_Status", "[Status] IN ('PENDING', 'APPROVED', 'DECLINED')"));
+                });
+
+            modelBuilder.Entity("ReFrog.Server.Features.Volunteer.Persistence.VolunteerAccessAttempt", b =>
+                {
+                    b.Property<Guid>("AccountId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("AttemptId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("EventId").HasColumnType("uniqueidentifier");
+                    b.Property<int>("EventYear").HasColumnType("int");
+                    b.Property<long>("Generation").HasColumnType("bigint");
+                    b.Property<string>("Outcome").IsRequired().HasMaxLength(16).HasColumnType("nvarchar(16)");
+                    b.Property<DateTimeOffset>("RecordedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid>("RequestId").HasColumnType("uniqueidentifier");
+                    b.HasKey("AccountId", "AttemptId");
+                    b.HasIndex("RequestId");
+                    b.ToTable("VolunteerAccessAttempts", "vol", t => t.HasCheckConstraint(
+                        "CK_VolunteerAccessAttempt_Outcome", "[Outcome] IN ('CREATED', 'EXISTING')"));
+                    b.HasOne("ReFrog.Server.Features.Volunteer.Persistence.VolunteerAccessRequest", null)
+                        .WithMany().HasForeignKey("RequestId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
             modelBuilder.Entity("ReFrog.Server.Features.Volunteer.Persistence.ShiftAssignment", b =>
                 {
                     b.Property<Guid>("Id")
