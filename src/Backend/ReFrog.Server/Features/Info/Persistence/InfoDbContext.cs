@@ -73,11 +73,27 @@ public sealed class InfoDbContext(DbContextOptions<InfoDbContext> options) : DbC
     public DbSet<ReFrogEvent> Events => Set<ReFrogEvent>();
     public DbSet<DonationLocation> Locations => Set<DonationLocation>();
     public DbSet<LocationSchedule> Schedules => Set<LocationSchedule>();
+    public DbSet<EventGuideline> Guidelines => Set<EventGuideline>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
         modelBuilder.HasDefaultSchema(Schema);
+        modelBuilder.Entity<EventGuideline>(entity =>
+        {
+            entity.ToTable("EventGuidelines", table =>
+            {
+                table.HasCheckConstraint("CK_EventGuideline_Role",
+                    "[TargetRole] COLLATE Latin1_General_100_BIN2 IN ('DONOR', 'SHOPPER', 'VOLUNTEER') AND DATALENGTH([TargetRole]) = 2 * LEN([TargetRole])");
+                table.HasCheckConstraint("CK_EventGuideline_Steps", "ISJSON([DetailedStepsJson], ARRAY) = 1");
+                table.HasCheckConstraint("CK_EventGuideline_Faqs", "ISJSON([FaqsJson], ARRAY) = 1");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.TargetRole).HasMaxLength(16);
+            entity.Property(x => x.Title).HasMaxLength(200);
+            entity.HasIndex(x => new { x.EventId, x.TargetRole }).IsUnique();
+            entity.HasOne<ReFrogEvent>().WithMany().HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<ReFrogEvent>(entity =>
         {
             entity.ToTable("ReFrogEvents", table =>

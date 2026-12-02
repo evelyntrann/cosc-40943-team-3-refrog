@@ -6,6 +6,15 @@ namespace ReFrog.Server.Features.Authentication.Persistence;
 
 public sealed class AuthAccount : IdentityUser<Guid>;
 
+public sealed class VolunteerEventAccess
+{
+    public Guid AccountId { get; init; }
+    public Guid EventId { get; init; }
+    public long Generation { get; init; }
+    public DateTimeOffset? GrantedAt { get; set; }
+    public DateTimeOffset? RevokedAt { get; set; }
+}
+
 public sealed class PendingRegistration
 {
     public Guid Id { get; set; }
@@ -83,12 +92,25 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options)
     public DbSet<TcuEmailVerification> TcuEmailVerifications => Set<TcuEmailVerification>();
     public DbSet<AdministratorSignInAudit> AdministratorSignInAudits => Set<AdministratorSignInAudit>();
     public DbSet<RecoveryRequest> RecoveryRequests => Set<RecoveryRequest>();
+    public DbSet<VolunteerEventAccess> VolunteerEventAccesses => Set<VolunteerEventAccess>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
 
         builder.Entity<AuthAccount>().HasIndex(x => x.NormalizedEmail).IsUnique();
+        builder.Entity<VolunteerEventAccess>(entity =>
+        {
+            entity.HasKey(x => new { x.AccountId, x.EventId, x.Generation });
+            entity.HasOne<AuthAccount>().WithMany().HasForeignKey(x => x.AccountId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_VolunteerEventAccesses_Generation", "[Generation] >= 0");
+                table.HasCheckConstraint("CK_VolunteerEventAccesses_Revocation",
+                    "[RevokedAt] IS NULL OR ([GrantedAt] IS NOT NULL AND [RevokedAt] >= [GrantedAt])");
+            });
+        });
         builder.Entity<PendingRegistration>(entity =>
         {
             entity.HasKey(x => x.Id);

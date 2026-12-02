@@ -1,7 +1,4 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
-using ReFrog.Server.Features.Authentication.Persistence;
 
 namespace ReFrog.Server.Features.Authentication;
 
@@ -13,6 +10,17 @@ public enum VolunteerAccessState
     Restricted,
 }
 
+public sealed record EventVolunteerAccess(VolunteerAccessState State, long Generation);
+
+public enum VolunteerAccessEndReason
+{
+    Removed,
+    Expired,
+}
+
+public sealed record VolunteerAccessEndEvidence(
+    Guid EventId, long Generation, VolunteerAccessEndReason Reason, DateTimeOffset EndedAt);
+
 /// <summary>
 /// Reads an account's current volunteer access from the database on every call, never from cookie claims
 /// (<c>FR-AUTH-shopping-eligibility</c>). A failed read throws <see cref="AccessStateUnavailableException"/>,
@@ -21,6 +29,18 @@ public enum VolunteerAccessState
 public interface IVolunteerAccessStateProvider
 {
     Task<VolunteerAccessState> CurrentStateAsync(Guid accountId, CancellationToken cancellationToken);
+}
+
+/// <summary>Event IDs and generations come from trusted server records, never from client input.</summary>
+public interface IEventVolunteerAccessProvider
+{
+    Task<EventVolunteerAccess> ForEventAsync(Guid accountId, Guid eventId, CancellationToken cancellationToken);
+
+    Task<EventVolunteerAccess> ForEventForUpdateAsync(
+        Guid accountId, Guid eventId, CancellationToken cancellationToken);
+
+    Task<VolunteerAccessEndEvidence?> EndEvidenceForUpdateAsync(
+        Guid accountId, Guid eventId, long generation, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -33,9 +53,19 @@ public interface ICurrentUser
     Guid? AccountId { get; }
 
     Task<VolunteerAccessState> CurrentVolunteerAccessAsync(CancellationToken cancellationToken);
+
+    Task<EventVolunteerAccess> GetVolunteerAccessAsync(Guid eventId, CancellationToken cancellationToken);
+
+    Task<EventVolunteerAccess> GetVolunteerAccessForUpdateAsync(Guid eventId, CancellationToken cancellationToken);
+
+    Task<VolunteerAccessEndEvidence?> GetVolunteerAccessEndForUpdateAsync(
+        Guid eventId, long generation, CancellationToken cancellationToken);
 }
 
-public sealed class CurrentUser(IHttpContextAccessor http, IVolunteerAccessStateProvider access) : ICurrentUser
+public sealed class CurrentUser(
+    IHttpContextAccessor http,
+    IVolunteerAccessStateProvider access,
+    IEventVolunteerAccessProvider eventAccess) : ICurrentUser
 {
     public Guid? AccountId
     {
@@ -51,38 +81,18 @@ public sealed class CurrentUser(IHttpContextAccessor http, IVolunteerAccessState
     }
 
     public Task<VolunteerAccessState> CurrentVolunteerAccessAsync(CancellationToken cancellationToken) =>
-        AccountId is { } id
-            ? access.CurrentStateAsync(id, cancellationToken)
-            : throw new InvalidOperationException("No signed-in account.");
-}
+        access.CurrentStateAsync(RequireAccount(), cancellationToken);
 
-/// <summary>
-/// Maps the Identity roles VOL already enforces: <c>VolunteerRestricted</c> gives <c>RESTRICTED</c> even alongside
-/// <c>Volunteer</c>; otherwise <c>Volunteer</c> gives <c>ROLE_ACTIVE</c>; otherwise <c>NONE</c>. The role names stay
-/// defined in <see cref="Volunteer.VolunteerAuthorization"/> (developer decision, issue #103).
-/// </summary>
-public sealed class EfVolunteerAccessStateProvider(AuthDbContext db, ILookupNormalizer normalizer)
-    : IVolunteerAccessStateProvider
-{
-    public async Task<VolunteerAccessState> CurrentStateAsync(Guid accountId, CancellationToken cancellationToken)
-    {
-        var restricted = normalizer.NormalizeName(Volunteer.VolunteerAuthorization.VolunteerRestrictedRole);
-        var volunteer = normalizer.NormalizeName(Volunteer.VolunteerAuthorization.VolunteerRole);
-        List<string?> roles;
-        try
-        {
-            roles = await db.UserRoles.AsNoTracking()
-                .Where(link => link.UserId == accountId)
-                .Join(db.Roles, link => link.RoleId, role => role.Id, (_, role) => role.NormalizedName)
-                .ToListAsync(cancellationToken);
-        }
-        catch (Exception failure) when (failure is not OperationCanceledException)
-        {
-            throw new AccessStateUnavailableException(failure);
-        }
+    public Task<EventVolunteerAccess> GetVolunteerAccessAsync(Guid eventId, CancellationToken cancellationToken) =>
+        eventAccess.ForEventAsync(RequireAccount(), eventId, cancellationToken);
 
-        return roles.Contains(restricted) ? VolunteerAccessState.Restricted
-            : roles.Contains(volunteer) ? VolunteerAccessState.RoleActive
-            : VolunteerAccessState.None;
-    }
+    public Task<EventVolunteerAccess> GetVolunteerAccessForUpdateAsync(
+        Guid eventId, CancellationToken cancellationToken) =>
+        eventAccess.ForEventForUpdateAsync(RequireAccount(), eventId, cancellationToken);
+
+    public Task<VolunteerAccessEndEvidence?> GetVolunteerAccessEndForUpdateAsync(
+        Guid eventId, long generation, CancellationToken cancellationToken) =>
+        eventAccess.EndEvidenceForUpdateAsync(RequireAccount(), eventId, generation, cancellationToken);
+
+    private Guid RequireAccount() => AccountId ?? throw new InvalidOperationException("No signed-in account.");
 }

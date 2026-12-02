@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -9,6 +10,7 @@ using ReFrog.Contracts.Api;
 using ReFrog.Contracts.Authentication;
 using ReFrog.Server.Features.Authentication;
 using ReFrog.Server.Features.Authentication.Persistence;
+using ReFrog.Server.Features.Info.Persistence;
 
 namespace ReFrog.Server.Tests.Support;
 
@@ -76,6 +78,44 @@ internal sealed partial class AffiliationFixture : IAsyncDisposable
         using var response = await client.PostAsJsonAsync("/api/v1/auth/session", new SignInRequest(email, Password));
         Assert.IsTrue(response.IsSuccessStatusCode, $"Sign-in failed: {(int)response.StatusCode}");
         return client;
+    }
+
+    public async Task<Guid> CreateVolunteerAsync(string email, params string[] roles)
+    {
+        var account = await CreateAccountAsync(email, roles);
+        var eventId = await Host.WithAsync<InfoDbContext, Guid>(async db =>
+        {
+            var current = await db.Events.SingleOrDefaultAsync(item => item.Status == ReFrogEventStatus.Active);
+            if (current is not null)
+            {
+                return current.Id;
+            }
+
+            current = new ReFrogEvent
+            {
+                Id = Guid.NewGuid(),
+                EventYear = 2027,
+                StartDate = new DateOnly(2027, 4, 25),
+                EndDate = new DateOnly(2027, 5, 4),
+                Status = ReFrogEventStatus.Active,
+                DailyOperatingHoursDescription = "Test hours",
+                CampusOverview = "Test event",
+            };
+            db.Events.Add(current);
+            await db.SaveChangesAsync();
+            return current.Id;
+        });
+        await Host.WithAsync<AuthDbContext>(db =>
+        {
+            db.VolunteerEventAccesses.Add(new VolunteerEventAccess
+            {
+                AccountId = account,
+                EventId = eventId,
+                GrantedAt = Now.AddMinutes(-1),
+            });
+            return db.SaveChangesAsync();
+        });
+        return account;
     }
 
     public static async Task<string> TokenAsync(HttpClient client)
