@@ -151,6 +151,7 @@ A note on `UC-VOL-claim-open-shift`: an earlier draft of this list had it as a s
 **Preconditions:**
 
 - PRE-1. The volunteer is signed in.
+- PRE-2. The account holds the current volunteer role or has a pending volunteer access request for the current event (`UC-VOL-request-access`). Accounts with `NONE` (neither role nor pending request) cannot view or sign up for shifts.
 
 **Postconditions:**
 

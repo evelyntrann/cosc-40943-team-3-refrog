@@ -15,8 +15,8 @@ public sealed record ConfiguredEvent(Guid Id, int EventYear, DateOnly StartDate,
 /// <summary>One weekday's operating hours at a location, in America/Chicago local time.</summary>
 public sealed record OperatingHours(DayOfWeek Day, TimeOnly Opens, TimeOnly Closes);
 
-/// <summary>A location of an event with its weekly operating hours (<c>BR-event-schedule</c>).</summary>
-public sealed record ConfiguredLocation(Guid Id, string Name, string Status, IReadOnlyList<OperatingHours> Hours);
+/// <summary>A location of an event with its address and weekly operating hours (<c>BR-event-schedule</c>).</summary>
+public sealed record ConfiguredLocation(Guid Id, string Name, string Address, string Status, IReadOnlyList<OperatingHours> Hours);
 
 /// <summary>INF's read access to event configuration (architecture §8.2.8: business code depends on the store interface).</summary>
 public interface IEventConfigStore

@@ -1,0 +1,143 @@
+@page "/volunteer/schedule"
+@using System.Globalization
+@using ReFrog.Contracts.Time
+@using ReFrog.Contracts.Volunteer
+@inject HttpClient Http
+
+<PageTitle>My schedule | ReFrog</PageTitle>
+
+<h1>My volunteer schedule</h1>
+
+<p class="intro">
+    View your upcoming shifts and volunteer hours. All times are displayed in Central time.
+</p>
+
+@if (form.FeedbackMessage is not null)
+{
+    <div class="alert alert-success" role="status">
+        @form.FeedbackMessage
+    </div>
+}
+
+@if (form.CancelError is not null)
+{
+    <div class="alert alert-danger" role="alert">
+        @form.CancelError.Message
+    </div>
+}
+
+@if (form.Loading)
+{
+    <LoadingPlaceholder Label="Loading your schedule…" Lines="4" />
+}
+else if (form.LoadError is not null)
+{
+    <div class="alert alert-danger" role="alert">
+        <p>@form.LoadError.Message</p>
+        @if (form.LoadError.Code == "AUTHENTICATION_REQUIRED")
+        {
+            <a href="/sign-in?returnPath=%2Fvolunteer%2Fschedule" class="btn btn-secondary">Sign in</a>
+        }
+        else
+        {
+            <button type="button" class="btn btn-outline" @onclick="form.LoadAsync">Retry</button>
+        }
+    </div>
+}
+else if (form.Schedule is { } schedule)
+{
+    <section class="hours-summary" aria-label="Volunteer hours summary">
+        <div class="hours-tile">
+            <span class="hours-label">Hours credited so far</span>
+            <strong class="hours-value">@schedule.FinishedHours.ToString("0.##", CultureInfo.InvariantCulture)</strong>
+        </div>
+        <div class="hours-tile">
+            <span class="hours-label">Planned hours</span>
+            <strong class="hours-value">@schedule.PlannedHours.ToString("0.##", CultureInfo.InvariantCulture)</strong>
+        </div>
+    </section>
+
+    @if (schedule.UpcomingShifts.Count == 0)
+    {
+        <div class="empty-notice">
+            <p>You have no upcoming shifts scheduled.</p>
+            <a href="/volunteer/shifts" class="btn btn-primary">Browse open shifts</a>
+        </div>
+    }
+    else
+    {
+        <div class="shift-grid">
+            @foreach (var shift in schedule.UpcomingShifts)
+            {
+                var startLocal = EventTime.ToEventLocal(shift.StartsAt);
+                var endLocal = EventTime.ToEventLocal(shift.EndsAt);
+                var dateStr = EventTime.FormatDate(DateOnly.FromDateTime(startLocal.DateTime));
+                var timeRangeStr = $"{EventTime.FormatTime(TimeOnly.FromDateTime(startLocal.DateTime))} – {EventTime.FormatTime(TimeOnly.FromDateTime(endLocal.DateTime))}";
+                var isPending = shift.Status == AssignmentStatus.Pending;
+
+                <div class="shift-card rf-lift">
+                    <div class="shift-header">
+                        <h2>@shift.LocationName</h2>
+                        @if (isPending)
+                        {
+                            <span class="badge badge-pending">Awaiting approval</span>
+                        }
+                        else
+                        {
+                            <span class="badge badge-active">Confirmed</span>
+                        }
+                    </div>
+                    <div class="shift-details">
+                        @if (!string.IsNullOrWhiteSpace(shift.LocationAddress))
+                        {
+                            <p class="shift-address"><strong>Address:</strong> @shift.LocationAddress</p>
+                        }
+                        <p class="shift-date"><strong>Date:</strong> @dateStr</p>
+                        <p class="shift-time"><strong>Time:</strong> @timeRangeStr</p>
+                    </div>
+                    <div class="shift-actions">
+                        @if (form.PendingCancelShift?.ShiftId == shift.ShiftId)
+                        {
+                            <div class="cancel-confirm" role="region" aria-label="Confirm cancellation">
+                                <p class="cancel-prompt">Cancel your shift at @shift.LocationName, @dateStr @timeRangeStr?</p>
+                                <div class="cancel-buttons">
+                                    <button type="button"
+                                            class="btn btn-danger"
+                                            disabled="@form.Busy"
+                                            @onclick="form.ConfirmCancelAsync">
+                                        @(form.Busy ? "Cancelling…" : "Confirm Cancel")
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-outline"
+                                            disabled="@form.Busy"
+                                            @onclick="form.DismissCancel">
+                                        Keep Shift
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <button type="button"
+                                    class="btn btn-outline"
+                                    disabled="@form.Busy"
+                                    @onclick="() => form.RequestCancel(shift)">
+                                Cancel Shift
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    private ScheduleForm form = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        form = new ScheduleForm(Http);
+        await form.LoadAsync();
+    }
+}

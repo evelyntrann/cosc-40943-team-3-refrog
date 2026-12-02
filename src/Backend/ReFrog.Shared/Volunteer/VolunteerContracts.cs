@@ -31,3 +31,20 @@ public sealed record SignUpResultDto(
 
 /// <summary>Outcome of cancelling a shift assignment (UC-VOL-cancel-shift step 6, duplicate).</summary>
 public sealed record CancelResultDto(bool Assigned);
+
+/// <summary>An upcoming shift on a volunteer's personal schedule (UC-VOL-view-schedule step 3).</summary>
+public sealed record ScheduledShiftItemDto(
+    Guid ShiftId,
+    Guid EventId,
+    Guid LocationId,
+    string LocationName,
+    string LocationAddress,
+    DateTimeOffset StartsAt,
+    DateTimeOffset EndsAt,
+    string Status);
+
+/// <summary>A volunteer's upcoming shifts and derived credited hours (UC-VOL-view-schedule).</summary>
+public sealed record VolunteerScheduleDto(
+    IReadOnlyList<ScheduledShiftItemDto> UpcomingShifts,
+    decimal FinishedHours,
+    decimal PlannedHours);
