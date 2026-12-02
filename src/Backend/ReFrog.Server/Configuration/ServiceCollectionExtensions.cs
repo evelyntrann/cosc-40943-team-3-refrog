@@ -96,6 +96,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ShiftService>();
         services.AddScoped<ShiftAdminService>();
         services.AddScoped<DashboardService>();
+        services.AddScoped<VolunteerRequestReviewService>();
         services.AddDbContext<VolDbContext>((provider, options) =>
             VolDbContext.Configure(options, provider.GetRequiredService<SqlUnitOfWork>().Connection));
         services.AddScoped<IVolStore, EfVolStore>();
@@ -105,6 +106,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ScheduleService>();
         services.AddScoped<VolunteerAccessRequestStore>();
         services.AddScoped<VolunteerAccessRequestService>();
+        services.AddScoped<VolunteerAccessRequestReviewService>();
         if (string.Equals(configuration["Email:Provider"], "MicrosoftGraph", StringComparison.OrdinalIgnoreCase))
         {
             services.AddHttpClient<IEmailSender, MicrosoftGraphEmailSender>();
