@@ -37,6 +37,7 @@ else if (view.Summary is { } summary)
         Donation and shopping counts are not recorded in ReFrog yet.
     </p>
 
+    var insights = new DashboardInsights(summary);
     @if (summary.Locations.Count > 0)
     {
         @* Sums of the server's figures; the page decides nothing (DashboardView, §8.2.4). *@
@@ -57,7 +58,126 @@ else if (view.Summary is { } summary)
                 <dt>Unfilled shifts</dt>
                 <dd>@UnfilledShifts(summary)</dd>
             </div>
+            <div class="stat">
+                <dt>Awaiting approval</dt>
+                <dd>@insights.AwaitingApproval</dd>
+            </div>
+            <div class="stat">
+                <dt>Approved volunteer hours</dt>
+                <dd>@DashboardInsights.FormatHours(insights.ApprovedHours)</dd>
+            </div>
         </dl>
+
+        @* Issue #186: display-only views of the same answer (DashboardInsights); which figures matter is OI-37. *@
+        <section class="insight-card facts-card" aria-labelledby="facts-heading">
+            <h2 id="facts-heading">Key facts</h2>
+            <ul class="facts">
+                @foreach (var fact in insights.Facts)
+                {
+                    <li>@fact</li>
+                }
+            </ul>
+        </section>
+
+        @if (insights.ShiftCount > 0)
+        {
+            <div class="insight-grid">
+                <section class="insight-card" aria-labelledby="attention-heading">
+                    <h2 id="attention-heading">Needs attention <span class="count-pill" aria-hidden="true">@insights.Attention.Count</span></h2>
+                    <p class="hint">Every unfilled shift, soonest first.</p>
+                    @if (insights.Attention.Count == 0)
+                    {
+                        <p class="all-clear">No unfilled shifts.</p>
+                    }
+                    else
+                    {
+                        <ol class="attention">
+                            @foreach (var item in insights.Attention)
+                            {
+                                <li>
+                                    <span class="attention-where">@item.Location</span>
+                                    <span class="attention-when">@DashboardView.When(item.Shift)</span>
+                                    <span class="attention-open">@item.Shift.Coverage.OpenCount open of @item.Shift.Coverage.RequiredCount</span>
+                                </li>
+                            }
+                        </ol>
+                    }
+                </section>
+
+                <section class="insight-card" aria-labelledby="hours-heading">
+                    <h2 id="hours-heading">Scheduled volunteer hours</h2>
+                    <p class="hint">Shift length × approved sign-ups. In brackets: including sign-ups awaiting approval.</p>
+                    <table class="hours-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Location</th>
+                                <th scope="col">Approved hours (incl. awaiting)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in insights.Hours)
+                            {
+                                <tr title="@row.Location: @DashboardInsights.FormatHours(row.Approved) approved hours, @DashboardInsights.FormatHours(row.IncludingAwaiting) including awaiting approval">
+                                    <th scope="row">@row.Location</th>
+                                    <td>
+                                        <span class="hours-bar" aria-hidden="true"><span style="width: @BarWidth(row.Approved, insights)%"></span></span>
+                                        <span class="hours-value">@DashboardInsights.FormatHours(row.Approved) <span class="hours-incl">(@DashboardInsights.FormatHours(row.IncludingAwaiting))</span></span>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </section>
+            </div>
+
+            <section class="insight-card" aria-labelledby="heatmap-heading">
+                <h2 id="heatmap-heading">Coverage by day</h2>
+                <p class="hint">Share of volunteer spots held at each location, per day. A dash means no shift that day.</p>
+                <div class="heatmap-scroll" role="region" aria-labelledby="heatmap-heading" tabindex="0">
+                    <table class="heatmap">
+                        <thead>
+                            <tr>
+                                <th scope="col">Location</th>
+                                @foreach (var day in insights.Days)
+                                {
+                                    <th scope="col"><abbr title="@ReFrog.Contracts.Time.EventTime.FormatDate(day)">@DashboardInsights.ShortDay(day)</abbr></th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in insights.Rows)
+                            {
+                                <tr>
+                                    <th scope="row">@row.Location</th>
+                                    @for (var column = 0; column < row.Cells.Count; column++)
+                                    {
+                                        var day = insights.Days[column];
+                                        if (row.Cells[column] is { } cell)
+                                        {
+                                            <td class="heat heat-@cell.Step" title="@row.Location, @ReFrog.Contracts.Time.EventTime.FormatDate(day): @cell.Held of @cell.Required spots held">
+                                                <span class="heat-pct">@cell.Percent%</span>
+                                                <span class="heat-count">@cell.Held/@cell.Required</span>
+                                            </td>
+                                        }
+                                        else
+                                        {
+                                            <td class="heat-none" title="@row.Location, @ReFrog.Contracts.Time.EventTime.FormatDate(day): no shift"><span aria-hidden="true">–</span><span class="visually-hidden">No shift</span></td>
+                                        }
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <p class="heat-legend" aria-hidden="true">
+                    <span><span class="heat-swatch heat-1"></span>Under 25%</span>
+                    <span><span class="heat-swatch heat-2"></span>25–49%</span>
+                    <span><span class="heat-swatch heat-3"></span>50–74%</span>
+                    <span><span class="heat-swatch heat-4"></span>75–99%</span>
+                    <span><span class="heat-swatch heat-5"></span>100%</span>
+                </p>
+            </section>
+        }
 
         <p class="legend" aria-hidden="true">
             <span><span class="swatch swatch-approved"></span>Approved</span>
@@ -134,6 +254,14 @@ else if (view.Summary is { } summary)
     {
         view = new DashboardView(Http);
         await view.LoadAsync();
+    }
+
+    // Width of a decorative hours bar, relative to the location with the most approved hours.
+    private static string BarWidth(double hours, DashboardInsights insights)
+    {
+        var most = insights.Hours.Count == 0 ? 0 : insights.Hours.Max(x => x.Approved);
+        var percent = most <= 0 ? 0 : (int)Math.Round(hours * 100 / most);
+        return percent.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static int UnfilledShifts(DashboardResponse summary) =>

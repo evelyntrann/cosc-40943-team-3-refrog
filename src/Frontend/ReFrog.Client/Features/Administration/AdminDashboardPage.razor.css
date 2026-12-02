@@ -106,14 +106,15 @@ h1 {
   width: 0.7rem;
 }
 
+/* Validated pair (dataviz validator, light surface): chroma, CVD separation, and 3:1 contrast all pass (#186). */
 .swatch-approved,
 .bar-approved {
-  background: #5aa36f;
+  background: #3f8f57;
 }
 
 .swatch-pending,
 .bar-pending {
-  background: #b89bdc;
+  background: #8a63c7;
 }
 
 .swatch-open {
@@ -193,6 +194,7 @@ h2 {
   background: var(--rf-lavender-200, #e2d5f3);
   border-radius: 999px;
   display: flex;
+  gap: 2px;
   height: 0.55rem;
   overflow: hidden;
 }
@@ -282,4 +284,259 @@ h2 {
 .button-primary:hover {
   background: var(--rf-purple-800, #3b135c);
   color: #fff;
+}
+
+/* Issue #186: insight sections, all drawn from the same dashboard answer. */
+.insight-card {
+  background: var(--rf-surface, #fff);
+  border: 1px solid var(--rf-lavender-200, #e2d5f3);
+  border-radius: var(--rf-radius-lg, 1.25rem);
+  box-shadow: var(--rf-shadow, 0 6px 20px rgba(46, 26, 71, 0.08));
+  margin: 0 0 1rem;
+  padding: 1.1rem 1.25rem;
+}
+
+.insight-card h2 {
+  font-size: 1.1rem;
+}
+
+.insight-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  margin-bottom: 1rem;
+}
+
+.insight-grid .insight-card {
+  margin: 0;
+}
+
+.count-pill {
+  background: var(--rf-error-bg, #fdecef);
+  border-radius: 999px;
+  color: var(--rf-error-ink, #8a1c2b);
+  font-size: 0.8rem;
+  margin-left: 0.35rem;
+  padding: 0.1rem 0.55rem;
+  vertical-align: middle;
+}
+
+.facts {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.6rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.facts li {
+  color: var(--rf-ink, #2a2433);
+}
+
+.all-clear {
+  color: var(--rf-green-800, #2f6b45);
+  font-weight: 600;
+  margin: 0.5rem 0 0;
+}
+
+/* Needs attention: soonest first, each with its location, time, and open spots. */
+.attention {
+  display: grid;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+.attention li {
+  border: 1px solid var(--rf-error-border, #f3c1c9);
+  border-left: 0.3rem solid var(--rf-error-ink, #8a1c2b);
+  border-radius: 0.6rem;
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.attention-where {
+  color: var(--rf-ink, #2a2433);
+  font-weight: 700;
+}
+
+.attention-when {
+  color: var(--rf-ink-soft, #4f4759);
+  font-size: 0.85rem;
+}
+
+.attention-open {
+  color: var(--rf-error-ink, #8a1c2b);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* Scheduled hours: one series, ranked, one hue; figures stay in text ink. */
+.hours-table,
+.heatmap {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+}
+
+.hours-table {
+  margin-top: 0.75rem;
+}
+
+.hours-table th,
+.hours-table td {
+  font-size: 0.9rem;
+  padding: 0.4rem 0.5rem;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.hours-table thead th,
+.heatmap thead th {
+  color: var(--rf-ink-soft, #4f4759);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.hours-table tbody th {
+  color: var(--rf-ink, #2a2433);
+  font-weight: 600;
+  width: 40%;
+}
+
+.hours-table td {
+  align-items: center;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.hours-bar {
+  display: block;
+  flex: 1;
+  height: 0.6rem;
+}
+
+.hours-bar > span {
+  background: var(--rf-purple-700, #4d1979);
+  border-radius: 0 4px 4px 0;
+  display: block;
+  height: 100%;
+  min-width: 2px;
+}
+
+.hours-value {
+  color: var(--rf-ink, #2a2433);
+  font-weight: 700;
+  min-width: 4.5rem;
+  text-align: right;
+}
+
+.hours-incl {
+  color: var(--rf-ink-soft, #4f4759);
+  font-weight: 400;
+}
+
+/* Coverage by day: a sequential one-hue ramp (dataviz validator: monotone, distinct steps, one hue); every cell
+   also prints its share and counts, so color is never the only cue. Wide tables scroll inside their card. */
+.heatmap-scroll {
+  margin-top: 0.75rem;
+  overflow-x: auto;
+}
+
+.heatmap th,
+.heatmap td {
+  border: 2px solid var(--rf-surface, #fff);
+  font-size: 0.85rem;
+  padding: 0.4rem 0.5rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.heatmap tbody th {
+  color: var(--rf-ink, #2a2433);
+  font-weight: 600;
+  text-align: left;
+}
+
+.heatmap abbr {
+  text-decoration: none;
+}
+
+.heat {
+  border-radius: 0.5rem;
+  color: var(--rf-ink, #2a2433);
+  min-width: 4.5rem;
+}
+
+.heat-pct {
+  display: block;
+  font-weight: 700;
+}
+
+.heat-count {
+  display: block;
+  font-size: 0.75rem;
+}
+
+.heat-1 {
+  background: #dcf1e3;
+}
+
+.heat-2 {
+  background: #b3dfc0;
+}
+
+.heat-3 {
+  background: #86c79a;
+}
+
+.heat-4 {
+  background: #5ca674;
+}
+
+.heat-5 {
+  background: #2f6b45;
+  color: #fff;
+}
+
+.heat-none {
+  background: var(--rf-lavender-50, #faf7fd);
+  border-radius: 0.5rem;
+  color: var(--rf-ink-soft, #4f4759);
+}
+
+.heat-legend {
+  color: var(--rf-ink-soft, #4f4759);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  gap: 0.35rem 1rem;
+  margin: 0.6rem 0 0;
+}
+
+.heat-legend > span {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
+.heat-swatch {
+  border: 1px solid var(--rf-lavender-200, #e2d5f3);
+  border-radius: 0.25rem;
+  display: inline-block;
+  height: 0.75rem;
+  width: 0.75rem;
+}
+
+.visually-hidden {
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
 }

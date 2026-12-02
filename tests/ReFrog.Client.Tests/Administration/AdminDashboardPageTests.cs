@@ -247,12 +247,53 @@ public sealed class AdminDashboardPageTests
             .Select(x => string.Join(' ', x.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
             .ToList();
         CollectionAssert.AreEqual(
-            new List<string> { "Locations 2", "Shifts 3", "Volunteers signed up 6 of 7", "Unfilled shifts 1" }, tiles);
+            new List<string>
+            {
+                "Locations 2", "Shifts 3", "Volunteers signed up 6 of 7", "Unfilled shifts 1",
+                "Awaiting approval 3", "Approved volunteer hours 10",
+            }, tiles);
         Assert.IsTrue(cut.FindAll(".stat")[3].ClassList.Contains("stat-alert"), "unfilled shifts stand out");
         Assert.AreEqual("Covered", Location(cut, "Village").QuerySelector(".covered")!.TextContent.Trim());
         Assert.IsNull(Location(cut, "Commons").QuerySelector(".covered"), "an unfilled location is not called covered");
         Assert.AreEqual("true", cut.Find(".legend").GetAttribute("aria-hidden"), "the bar key is decorative; the text says it");
     }
+
+    // Issue #186: the insight sections restate the same answer; the location cards and their hooks are unchanged.
+    [TestMethod]
+    public void TheInsightSectionsShowFactsTheUnfilledShiftDailyCoverageAndHours()
+    {
+        using var context = new BunitContext();
+        var cut = Render(context, new ScriptedServer().Reply(HttpStatusCode.OK, ApiResponse.Success(Coverage)));
+
+        cut.WaitForAssertion(() => Assert.HasCount(2, Locations(cut)));
+        var facts = cut.FindAll(".facts li").Select(x => Squash(x.TextContent)).ToList();
+        CollectionAssert.AreEqual(new List<string>
+        {
+            "1 of 3 shifts still need volunteers: 1 open spot.",
+            "Next unfilled shift: Commons, Monday, May 3, 2027, 9:00 a.m. to 1:00 p.m.",
+            "Lowest coverage: Commons, 4 of 5 spots held (80%).",
+            "3 sign-ups are awaiting approval.",
+        }, facts);
+
+        var attention = cut.FindAll("ol.attention > li");
+        Assert.HasCount(1, attention, "only the server's unfilled shift");
+        StringAssert.Contains(attention[0].TextContent, "Commons");
+        StringAssert.Contains(attention[0].TextContent, "1 open of 4");
+
+        var heatHeadings = cut.FindAll(".heatmap thead th").Select(x => Squash(x.TextContent)).ToList();
+        CollectionAssert.AreEqual(new List<string> { "Location", "Mon May 3" }, heatHeadings, "one Chicago day, though a shift ends on May 4 in UTC");
+        var commonsCell = cut.Find(".heatmap tbody tr:first-child td");
+        Assert.IsTrue(commonsCell.ClassList.Contains("heat-4"), "4 of 5 held is the 75-99% step");
+        Assert.AreEqual("80% 4/5", Squash(commonsCell.TextContent));
+        Assert.IsTrue(cut.Find(".heatmap tbody tr:nth-child(2) td").ClassList.Contains("heat-5"));
+
+        var hours = cut.FindAll(".hours-table tbody tr").Select(x => Squash(x.TextContent)).ToList();
+        CollectionAssert.AreEqual(new List<string> { "Commons 6 (14)", "Village 4 (8)" }, hours, "most approved hours first");
+        Assert.IsEmpty(cut.FindAll("button"), "the insights add no controls");
+    }
+
+    private static string Squash(string text) =>
+        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static IRenderedComponent<AdminDashboardPage> Render(BunitContext context, ScriptedServer server)
     {
