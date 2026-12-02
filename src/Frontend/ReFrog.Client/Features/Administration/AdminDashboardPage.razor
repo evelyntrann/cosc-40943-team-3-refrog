@@ -3,7 +3,6 @@
 @using ReFrog.Contracts.Api
 @inject HttpClient Http
 @inject IJSRuntime JS
-@implements IAsyncDisposable
 
 <PageTitle>Event dashboard | ReFrog</PageTitle>
 
@@ -280,7 +279,6 @@ else if (view.Summary is { } summary)
 @code {
     private DashboardView view = default!;
     private readonly Dictionary<Guid, ElementReference> dialogs = [];
-    private IJSObjectReference? dialogModule;
 
     protected override async Task OnInitializedAsync()
     {
@@ -295,16 +293,7 @@ else if (view.Summary is { } summary)
             return;
         }
 
-        dialogModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/dashboard-dialog.js");
-        await dialogModule.InvokeVoidAsync("showModal", dialog);
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (dialogModule is not null)
-        {
-            await dialogModule.DisposeAsync();
-        }
+        await JS.InvokeVoidAsync("refrogDialog.showModal", dialog);
     }
 
     private static int UnfilledShifts(DashboardResponse summary) =>

@@ -303,8 +303,7 @@ public sealed class AdminDashboardPageTests
     public void EachLocationOpensItsInsightsInADialog()
     {
         using var context = new BunitContext();
-        var module = context.JSInterop.SetupModule("./js/dashboard-dialog.js");
-        module.SetupVoid("showModal", _ => true);
+        context.JSInterop.SetupVoid("refrogDialog.showModal", _ => true);
         var cut = Render(context, new ScriptedServer().Reply(HttpStatusCode.OK, ApiResponse.Success(Coverage)));
 
         cut.WaitForAssertion(() => Assert.HasCount(2, Locations(cut)));
@@ -323,7 +322,7 @@ public sealed class AdminDashboardPageTests
 
         button.Click();
 
-        var call = module.VerifyInvoke("showModal");
+        var call = context.JSInterop.VerifyInvoke("refrogDialog.showModal");
         Assert.HasCount(1, call.Arguments);
     }
 
