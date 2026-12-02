@@ -34,4 +34,35 @@ public sealed class AuthSchemaTests
         Assert.IsTrue(challenge.GetForeignKeys().Any(key => key.Properties.Single().Name == nameof(VerificationChallenge.PendingRegistrationId)));
         Assert.IsTrue(challenge.GetForeignKeys().Any(key => key.Properties.Single().Name == nameof(VerificationChallenge.AccountId)));
     }
+
+    [TestMethod]
+    public void VolunteerEmailApprovalsHaveRevisionOutstandingAndAttemptGuards()
+    {
+        var options = new DbContextOptionsBuilder<AuthDbContext>()
+            .UseSqlServer("Server=localhost;Database=ReFrogSchemaTest;Integrated Security=True;TrustServerCertificate=True")
+            .Options;
+
+        using var context = new AuthDbContext(options);
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var key = model.FindEntityType(typeof(VolunteerEmailApprovalKey));
+        var approval = model.FindEntityType(typeof(VolunteerEmailApproval));
+        var attempt = model.FindEntityType(typeof(VolunteerEmailApprovalAttempt));
+
+        Assert.IsNotNull(key);
+        Assert.IsNotNull(approval);
+        Assert.IsNotNull(attempt);
+        Assert.IsTrue(key.GetCheckConstraints().Any(constraint =>
+            constraint.Name == "CK_VolunteerEmailApprovalKeys_Revision"));
+        Assert.IsTrue(approval.GetIndexes().Any(index => index.IsUnique &&
+            index.GetDatabaseName() == "UQ_VolunteerEmailApprovals_Outstanding" &&
+            index.GetFilter() == "[Disposition] = 'OUTSTANDING'"));
+        Assert.IsTrue(approval.GetIndexes().Any(index => index.IsUnique &&
+            index.Properties.Select(property => property.Name).SequenceEqual([
+                nameof(VolunteerEmailApproval.EventId),
+                nameof(VolunteerEmailApproval.NormalizedEmail),
+                nameof(VolunteerEmailApproval.Revision)])));
+        Assert.IsTrue(attempt.FindPrimaryKey()!.Properties.Select(property => property.Name).SequenceEqual([
+            nameof(VolunteerEmailApprovalAttempt.ActorAccountId),
+            nameof(VolunteerEmailApprovalAttempt.AttemptId)]));
+    }
 }

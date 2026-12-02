@@ -15,6 +15,40 @@ public sealed class VolunteerEventAccess
     public DateTimeOffset? RevokedAt { get; set; }
 }
 
+public sealed class VolunteerEmailApprovalKey
+{
+    public Guid EventId { get; set; }
+    public required string NormalizedEmail { get; set; }
+    public long Revision { get; set; }
+}
+
+public sealed class VolunteerEmailApproval
+{
+    public Guid Id { get; set; }
+    public Guid EventId { get; set; }
+    public required string NormalizedEmail { get; set; }
+    public long Revision { get; set; }
+    public Guid ApprovingAdministratorId { get; set; }
+    public DateTimeOffset ApprovedAt { get; set; }
+    public required string Disposition { get; set; }
+    public Guid? AccountId { get; set; }
+    public DateTimeOffset? ClaimedAt { get; set; }
+    public DateTimeOffset? RevokedAt { get; set; }
+}
+
+public sealed class VolunteerEmailApprovalAttempt
+{
+    public Guid ActorAccountId { get; set; }
+    public Guid AttemptId { get; set; }
+    public Guid EventId { get; set; }
+    public required string Email { get; set; }
+    public required string NormalizedEmail { get; set; }
+    public required string Outcome { get; set; }
+    public Guid? ApprovalId { get; set; }
+    public Guid? AccountId { get; set; }
+    public DateTimeOffset RecordedAt { get; set; }
+}
+
 public sealed class PendingRegistration
 {
     public Guid Id { get; set; }
@@ -93,6 +127,9 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options)
     public DbSet<AdministratorSignInAudit> AdministratorSignInAudits => Set<AdministratorSignInAudit>();
     public DbSet<RecoveryRequest> RecoveryRequests => Set<RecoveryRequest>();
     public DbSet<VolunteerEventAccess> VolunteerEventAccesses => Set<VolunteerEventAccess>();
+    public DbSet<VolunteerEmailApprovalKey> VolunteerEmailApprovalKeys => Set<VolunteerEmailApprovalKey>();
+    public DbSet<VolunteerEmailApproval> VolunteerEmailApprovals => Set<VolunteerEmailApproval>();
+    public DbSet<VolunteerEmailApprovalAttempt> VolunteerEmailApprovalAttempts => Set<VolunteerEmailApprovalAttempt>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -110,6 +147,44 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options)
                 table.HasCheckConstraint("CK_VolunteerEventAccesses_Revocation",
                     "[RevokedAt] IS NULL OR ([GrantedAt] IS NOT NULL AND [RevokedAt] >= [GrantedAt])");
             });
+        });
+        builder.Entity<VolunteerEmailApprovalKey>(entity =>
+        {
+            entity.HasKey(x => new { x.EventId, x.NormalizedEmail });
+            entity.Property(x => x.NormalizedEmail).HasMaxLength(256);
+            entity.ToTable(table => table.HasCheckConstraint(
+                "CK_VolunteerEmailApprovalKeys_Revision", "[Revision] >= 0"));
+        });
+        builder.Entity<VolunteerEmailApproval>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.NormalizedEmail).HasMaxLength(256);
+            entity.Property(x => x.Disposition).HasMaxLength(32);
+            entity.HasIndex(x => new { x.EventId, x.NormalizedEmail, x.Revision }).IsUnique();
+            entity.HasIndex(x => new { x.EventId, x.NormalizedEmail }).IsUnique()
+                .HasFilter("[Disposition] = 'OUTSTANDING'")
+                .HasDatabaseName("UQ_VolunteerEmailApprovals_Outstanding");
+            entity.HasOne<AuthAccount>().WithMany().HasForeignKey(x => x.AccountId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AuthAccount>().WithMany().HasForeignKey(x => x.ApprovingAdministratorId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(table => table.HasCheckConstraint("CK_VolunteerEmailApprovals_Disposition",
+                "[Disposition] IN ('OUTSTANDING', 'CLAIMED', 'REVOKED')"));
+        });
+        builder.Entity<VolunteerEmailApprovalAttempt>(entity =>
+        {
+            entity.HasKey(x => new { x.ActorAccountId, x.AttemptId });
+            entity.Property(x => x.Email).HasMaxLength(256);
+            entity.Property(x => x.NormalizedEmail).HasMaxLength(256);
+            entity.Property(x => x.Outcome).HasMaxLength(32);
+            entity.HasOne<AuthAccount>().WithMany().HasForeignKey(x => x.ActorAccountId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AuthAccount>().WithMany().HasForeignKey(x => x.AccountId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<VolunteerEmailApproval>().WithMany().HasForeignKey(x => x.ApprovalId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(table => table.HasCheckConstraint("CK_VolunteerEmailApprovalAttempts_Outcome",
+                "[Outcome] IN ('GRANTED', 'AWAITING_VERIFIED_SIGN_IN', 'EXISTING')"));
         });
         builder.Entity<PendingRegistration>(entity =>
         {
