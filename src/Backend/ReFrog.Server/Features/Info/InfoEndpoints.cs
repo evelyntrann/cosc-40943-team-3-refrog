@@ -9,6 +9,21 @@ public static class InfoEndpoints
     public static IEndpointRouteBuilder MapInfoEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var info = endpoints.MapGroup("/api/v1/info").AllowAnonymous();
+        info.MapGet("/guides", async (HttpRequest request, RoleGuideService service, CancellationToken cancellationToken) =>
+        {
+            var values = request.Query["role"];
+            var role = values.Count == 0 ? "DONOR" : values[0];
+            if (values.Count > 1 || role is not ("DONOR" or "SHOPPER" or "VOLUNTEER"))
+            {
+                const string message = "Choose DONOR, SHOPPER, or VOLUNTEER.";
+                return Results.Json(ApiResponse.Failure<RoleGuideResponse>(
+                    new ApiError(ApiErrorCategory.Validation, "VALIDATION_ERROR", message,
+                        new Dictionary<string, string> { ["role"] = message })),
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            return Results.Json(ApiResponse.Success(await service.GetAsync(role, cancellationToken)));
+        });
         info.MapGet("/event", async (InfoService service, CancellationToken cancellationToken) =>
             Results.Json(ApiResponse.Success(await service.GetEventInfoAsync(cancellationToken))));
 

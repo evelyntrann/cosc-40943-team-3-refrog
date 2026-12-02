@@ -75,6 +75,56 @@ namespace ReFrog.Server.Features.Info.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ReFrog.Server.Features.Info.Persistence.EventGuideline", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DetailedStepsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("FaqsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("RulesSummary")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("SummaryText")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("TargetRole")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventId", "TargetRole")
+                        .IsUnique();
+
+                    b.ToTable("EventGuidelines", "info", t =>
+                        {
+                            t.HasCheckConstraint("CK_EventGuideline_Faqs", "ISJSON([FaqsJson], ARRAY) = 1");
+
+                            t.HasCheckConstraint("CK_EventGuideline_Role", "[TargetRole] COLLATE Latin1_General_100_BIN2 IN ('DONOR', 'SHOPPER', 'VOLUNTEER') AND DATALENGTH([TargetRole]) = 2 * LEN([TargetRole])");
+
+                            t.HasCheckConstraint("CK_EventGuideline_Steps", "ISJSON([DetailedStepsJson], ARRAY) = 1");
+                        });
+                });
+
             modelBuilder.Entity("ReFrog.Server.Features.Info.Persistence.LocationSchedule", b =>
                 {
                     b.Property<Guid>("Id")
@@ -161,6 +211,15 @@ namespace ReFrog.Server.Features.Info.Persistence.Migrations
                 });
 
             modelBuilder.Entity("ReFrog.Server.Features.Info.Persistence.DonationLocation", b =>
+                {
+                    b.HasOne("ReFrog.Server.Features.Info.Persistence.ReFrogEvent", null)
+                        .WithMany()
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ReFrog.Server.Features.Info.Persistence.EventGuideline", b =>
                 {
                     b.HasOne("ReFrog.Server.Features.Info.Persistence.ReFrogEvent", null)
                         .WithMany()
