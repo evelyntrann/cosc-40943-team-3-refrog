@@ -102,6 +102,7 @@ app.MapInfoEndpoints();
 app.MapAdminShiftEndpoints();
 app.MapAdminDashboardEndpoints();
 app.MapAdminVolunteerRequestEndpoints();
+app.MapAdminVolunteerEmailApprovalEndpoints();
 app.MapVolunteerEndpoints();
 app.MapVolunteerAccessRequestEndpoints();
 app.MapAffiliationEndpoints();
