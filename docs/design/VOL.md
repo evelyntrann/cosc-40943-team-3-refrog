@@ -354,7 +354,7 @@ sequenceDiagram
     alt shift unknown
         AS-->>C: refused, SHIFT_NOT_FOUND
     else shift exists
-        AS->>U: GetVolunteerAccessAsync(eventId), account row UPDLOCK/HOLDLOCK until commit (1a guard)
+        AS->>U: ForEventForUpdateAsync(volunteerId, eventId), account row UPDLOCK/HOLDLOCK until commit (1a guard)
         alt RESTRICTED (1a) or unavailable (§8.2.1)
             AS-->>C: refused, VOLUNTEER_ACCESS_INACTIVE or ACCESS_UNAVAILABLE, nothing written
         else ROLE_ACTIVE or NONE
@@ -388,6 +388,8 @@ sequenceDiagram
 _The access check comes right after the shift lookup that gives it the shift's event, and **before** the shift lock and the own-assignment check. A restricted account cannot hold a row: an account is restricted only by a removal, which clears its assignments (`UC-ADM-remove-volunteer-access` step 4). So it never gets `alreadyAssigned`._
 
 _The own-assignment check comes **before** both the not-open check and the capacity check. A retry on a shift that this volunteer's first attempt has just filled, or a retry that arrives after the shift has started, returns "already signed up" (5b). It never returns "shift full" or "not open" (4a)._
+
+[#176](https://github.com/evelyntrann/cosc-40943-team-3-refrog/issues/176) uses the authenticated account ID and the shift's stored event ID for the locked AUTH lookup. VOL rechecks the event ID, event status and start time from the locked shift. A role-only removal that commits first can leave the account eligible for 5c. The removal-first no-hold expectation applies to restriction.
 
 **Unknown outcome (`FR-SAVE-unknown-outcome`).** The outcome is unknown when the connection drops, when the client times out, or when a `5xx` arrives without one of this table's error codes (for example a proxy's `502` or `504`, which can follow a commit). In those cases the front end does not report a failure. It calls `GET /api/v1/me/schedule`.
 - If the shift is there, it shows step 6's confirmation, or 5c2's "awaiting approval" when the row's `status` is `PENDING`.
@@ -708,7 +710,7 @@ _[One row per flow: the main success scenario and **every** extension of every u
 | UC-VOL-signup 5b, unique-violation backstop | integration | Force a unique-constraint violation on insert: the response is `200 alreadyAssigned` read in a fresh transaction, one row, no `5xx` |
 | UC-VOL-signup 5b, backstop is narrow | integration | A forced violation of another constraint (for example a foreign key), or a unique violation whose re-read finds no held row: `5xx`, never `200 alreadyAssigned` |
 | UC-VOL-signup 5c, grant races sign-up | integration | A role grant and a sign-up by the same account run concurrently: whatever the commit order, the account ends with no `PENDING` row in that event |
-| UC-VOL-signup 1a, removal races sign-up | integration | A role removal and a sign-up by the same account run concurrently: whatever the commit order, the account ends with no held row, and no deadlock occurs |
+| UC-VOL-signup 1a, removal races sign-up | SQL Server integration | Restriction first refuses the sign-up without a hold. Role-only removal first allows an eligible 5c sign-up to create one `PENDING` hold. Sign-up first leaves the committed hold visible to removal for release. |
 | UC-VOL-signup 5c, event scope | integration | An account with `ROLE_ACTIVE` for this year's event signs up for a shift in next year's `planned` event: `201` with `status: PENDING`. `confirmPending` for this year leaves that row `PENDING` |
 | UC-VOL-signup 4a, closed event via direct POST | integration | `POST` for a shift whose event is `closed` or `archived` (hidden from the list): `409 SHIFT_NOT_OPEN`, nothing written |
 | UC-VOL-signup 5a, lock wait times out | integration | The shift row is held by another transaction past the lock timeout: `5xx`, nothing written |

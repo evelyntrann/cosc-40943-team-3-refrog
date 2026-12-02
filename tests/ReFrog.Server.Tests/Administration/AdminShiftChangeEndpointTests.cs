@@ -457,18 +457,20 @@ public sealed class AdminShiftChangeEndpointTests
     public async Task AConcurrentCapacityCutAndSignUpNeverOverbookTheShift()
     {
         await using var fixture = await AdminShiftFixture.CreateAsync();
+        var account = await fixture.CreateAccountAsync("capacity-race@example.test", isAdministrator: false);
         for (var round = 0; round < 6; round++)
         {
             var shift = await fixture.SeedShiftAsync(requiredCount: 2);
             await fixture.SeedAssignmentAsync(shift.Id, Guid.NewGuid(), AssignmentStatus.Active);
 
             var affected = await AffectedVersionAsync(fixture, shift);
-            var signUp = SignUpAsync(fixture, shift.Id);
+            var signUp = SignUpAsync(fixture, account, shift.Id);
             var cut = CutCapacityAsync(fixture, shift, affected);
             await Task.WhenAll(signUp, cut);
 
             var stored = (await fixture.ShiftsAsync()).Single(x => x.Id == shift.Id);
-            var held = (await fixture.AssignmentsAsync(shift.Id)).Count(x => x.Status == AssignmentStatus.Active);
+            var held = (await fixture.AssignmentsAsync(shift.Id))
+                .Count(x => x.Status is AssignmentStatus.Active or AssignmentStatus.Pending);
             Assert.IsLessThanOrEqualTo(stored.RequiredCount, held, $"Round {round} overbooked the shift.");
             if (cut.Result == 200)
             {
@@ -484,11 +486,11 @@ public sealed class AdminShiftChangeEndpointTests
         }
     }
 
-    private static async Task<int> SignUpAsync(AdminShiftFixture fixture, Guid shiftId)
+    private static async Task<int> SignUpAsync(AdminShiftFixture fixture, Guid accountId, Guid shiftId)
     {
         await using var scope = fixture.Host.Factory.Services.CreateAsyncScope();
         var outcome = await scope.ServiceProvider.GetRequiredService<AssignmentService>()
-            .SignUpAsync(Guid.NewGuid(), holdsVolunteerRole: true, shiftId, CancellationToken.None);
+            .SignUpAsync(accountId, shiftId, CancellationToken.None);
         return outcome.StatusCode;
     }
 

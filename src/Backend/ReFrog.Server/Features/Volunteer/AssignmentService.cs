@@ -3,7 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using ReFrog.Contracts.Api;
 using ReFrog.Contracts.Volunteer;
 using ReFrog.Server.Features.Administration;
+using ReFrog.Server.Features.Authentication;
 using ReFrog.Server.Features.Info;
+using ReFrog.Server.Features.Info.Persistence;
 using ReFrog.Server.Features.Volunteer.Persistence;
 using ReFrog.Server.Persistence;
 
@@ -23,6 +25,7 @@ public sealed class AssignmentService(
     IVolStore volStore,
     ShiftService shiftService,
     EventConfigService eventConfig,
+    IEventVolunteerAccessProvider volunteerAccess,
     VolDbContext volDb,
     SqlUnitOfWork unitOfWork,
     TimeProvider timeProvider,
@@ -35,6 +38,10 @@ public sealed class AssignmentService(
     private static readonly Action<ILogger, Exception?> LogUnexpectedCancelError =
         LoggerMessage.Define(LogLevel.Error, new EventId(7304, "VolunteerCancelUnexpectedError"),
             "An unexpected error occurred during volunteer shift cancellation");
+
+    private static readonly Action<ILogger, string, Exception?> LogAccessUnavailable =
+        LoggerMessage.Define<string>(LogLevel.Error, new EventId(7306, "VolunteerSignUpAccessUnavailable"),
+            "Volunteer sign-up access could not be established ({FailureType})");
 
     public async Task<IReadOnlyList<OpenShiftDto>> ListOpenShiftsAsync(
         Guid volunteerId, CancellationToken cancellationToken)
@@ -94,27 +101,25 @@ public sealed class AssignmentService(
     }
 
     public async Task<SignUpOutcome> SignUpAsync(
-        Guid volunteerId, bool holdsVolunteerRole, Guid shiftId, CancellationToken cancellationToken)
+        Guid volunteerId, Guid shiftId, CancellationToken cancellationToken)
     {
-        var now = timeProvider.GetUtcNow();
-
         try
         {
-            // Initial read outside lock for existence and timing checks
+            // The unlocked lookup supplies only the trusted event ID.
             var initialShift = await shiftService.FindByIdAsync(shiftId, cancellationToken);
             if (initialShift is null)
             {
                 return Refuse(404, ApiErrorCategory.Validation, "SHIFT_NOT_FOUND", "The requested shift was not found.");
             }
 
-            if (initialShift.StartsAt <= now || (!string.Equals(initialShift.EventStatus, "PLANNED", StringComparison.OrdinalIgnoreCase) &&
-                                                 !string.Equals(initialShift.EventStatus, "ACTIVE", StringComparison.OrdinalIgnoreCase)))
+            await using var tx = await unitOfWork.BeginAsync(cancellationToken);
+            var access = await volunteerAccess.ForEventForUpdateAsync(volunteerId, initialShift.EventId, cancellationToken);
+            if (access.State == VolunteerAccessState.Restricted)
             {
-                return Refuse(409, ApiErrorCategory.Validation, "SHIFT_NOT_OPEN", "This shift is no longer open for sign-up.");
+                return Refuse(403, ApiErrorCategory.Authorization, "VOLUNTEER_ACCESS_INACTIVE",
+                    "Volunteer access is inactive. Administrator review is required.");
             }
 
-            // Begin shared transaction via SqlUnitOfWork
-            await using var tx = await unitOfWork.BeginAsync(cancellationToken);
             await unitOfWork.EnlistAsync(volDb, cancellationToken);
 
             // Execute UPDLOCK, HOLDLOCK on the target shift
@@ -122,6 +127,11 @@ public sealed class AssignmentService(
             if (lockedShift is null)
             {
                 return Refuse(404, ApiErrorCategory.Validation, "SHIFT_NOT_FOUND", "The requested shift was not found.");
+            }
+
+            if (lockedShift.EventId != initialShift.EventId)
+            {
+                return Refuse(409, ApiErrorCategory.Validation, "SHIFT_NOT_OPEN", "This shift is no longer open for sign-up.");
             }
 
             // Check own-assignment first under lock (4b, 5b)
@@ -143,10 +153,11 @@ public sealed class AssignmentService(
                 }
             }
 
-            // Re-check shift start time under lock
-            if (lockedShift.StartsAt <= now)
+            var now = timeProvider.GetUtcNow();
+            if (lockedShift.StartsAt <= now ||
+                lockedShift.EventStatus is not (ReFrogEventStatus.Planned or ReFrogEventStatus.Active))
             {
-                return Refuse(409, ApiErrorCategory.Validation, "SHIFT_NOT_OPEN", "This shift has already started.");
+                return Refuse(409, ApiErrorCategory.Validation, "SHIFT_NOT_OPEN", "This shift is no longer open for sign-up.");
             }
 
             // Check capacity under lock (4a)
@@ -157,7 +168,8 @@ public sealed class AssignmentService(
             }
 
             // Determine status: ACTIVE if approved, PENDING if NONE (5c1)
-            var assignedStatus = holdsVolunteerRole ? AssignmentStatus.Active : AssignmentStatus.Pending;
+            var assignedStatus = access.State == VolunteerAccessState.RoleActive
+                ? AssignmentStatus.Active : AssignmentStatus.Pending;
             Guid assignmentId;
 
             if (existing is not null && existing.Status == AssignmentStatus.Cancelled)
@@ -188,6 +200,13 @@ public sealed class AssignmentService(
             var remainingSlots = Math.Max(0, lockedShift.RequiredCount - (heldCount + 1));
             return new SignUpOutcome(201, new SignUpResultDto(
                 assignmentId, shiftId, assignedStatus, remainingSlots, false), null);
+        }
+        catch (AccessStateUnavailableException exception)
+        {
+            LogAccessUnavailable(logger, exception.InnerException?.GetType().Name ??
+                nameof(AccessStateUnavailableException), null);
+            return Refuse(503, ApiErrorCategory.Unavailable, "ACCESS_UNAVAILABLE",
+                "Volunteer access is temporarily unavailable. Try again.");
         }
         catch (DbUpdateException dbEx) when (IsUniqueConstraintViolation(dbEx))
         {

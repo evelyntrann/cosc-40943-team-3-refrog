@@ -33,7 +33,7 @@ public sealed class VolunteerShiftEndpointTests
     {
         await using var fixture = await AdminShiftFixture.CreateAsync();
         var shift = await CreateShiftAsync(fixture, requiredCount: 2);
-        await fixture.CreateAccountAsync(ApprovedVolunteer, isAdministrator: false, VolunteerAuthorization.VolunteerRole);
+        await fixture.SeedVolunteerGrantAsync(await fixture.CreateAccountAsync(ApprovedVolunteer, isAdministrator: false));
 
         using var client = await fixture.SignedInClientAsync(ApprovedVolunteer);
         using var response = await client.PostAsync($"/api/v1/shifts/{shift.Id}/assignments", null);
@@ -56,7 +56,7 @@ public sealed class VolunteerShiftEndpointTests
     {
         await using var fixture = await AdminShiftFixture.CreateAsync();
         var shift = await CreateShiftAsync(fixture, requiredCount: 1);
-        await fixture.CreateAccountAsync(NewVolunteer, isAdministrator: false); // Role is NONE (5c)
+        await fixture.CreateAccountAsync(NewVolunteer, isAdministrator: false, VolunteerAuthorization.VolunteerRole);
         await fixture.CreateAccountAsync(OtherVolunteer, isAdministrator: false);
 
         // 5c: New volunteer claims slot as PENDING
@@ -225,6 +225,7 @@ public sealed class VolunteerShiftEndpointTests
         await using var fixture = await AdminShiftFixture.CreateAsync();
         var shift = await CreateShiftAsync(fixture, requiredCount: 2);
         var volunteerId = await fixture.CreateAccountAsync(ApprovedVolunteer, isAdministrator: false, VolunteerAuthorization.VolunteerRole);
+        await fixture.SeedVolunteerGrantAsync(volunteerId);
         var assignmentId = Guid.NewGuid();
 
         await fixture.Host.WithAsync<VolDbContext>(db =>
