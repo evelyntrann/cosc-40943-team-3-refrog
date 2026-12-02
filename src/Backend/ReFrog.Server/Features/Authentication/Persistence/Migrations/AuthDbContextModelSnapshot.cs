@@ -49,6 +49,59 @@ namespace ReFrog.Server.Features.Authentication.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ReFrog.Server.Features.Authentication.Persistence.VolunteerEmailApprovalKey", b =>
+                {
+                    b.Property<Guid>("EventId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("NormalizedEmail").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
+                    b.Property<long>("Revision").HasColumnType("bigint");
+                    b.HasKey("EventId", "NormalizedEmail");
+                    b.ToTable("VolunteerEmailApprovalKeys", t =>
+                        t.HasCheckConstraint("CK_VolunteerEmailApprovalKeys_Revision", "[Revision] >= 0"));
+                });
+
+            modelBuilder.Entity("ReFrog.Server.Features.Authentication.Persistence.VolunteerEmailApproval", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("AccountId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset>("ApprovedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid>("ApprovingAdministratorId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset?>("ClaimedAt").HasColumnType("datetimeoffset");
+                    b.Property<string>("Disposition").IsRequired().HasMaxLength(32).HasColumnType("nvarchar(32)");
+                    b.Property<Guid>("EventId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("NormalizedEmail").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
+                    b.Property<DateTimeOffset?>("RevokedAt").HasColumnType("datetimeoffset");
+                    b.Property<long>("Revision").HasColumnType("bigint");
+                    b.HasKey("Id");
+                    b.HasIndex("AccountId");
+                    b.HasIndex("ApprovingAdministratorId");
+                    b.HasIndex("EventId", "NormalizedEmail").IsUnique()
+                        .HasDatabaseName("UQ_VolunteerEmailApprovals_Outstanding")
+                        .HasFilter("[Disposition] = 'OUTSTANDING'");
+                    b.HasIndex("EventId", "NormalizedEmail", "Revision").IsUnique();
+                    b.ToTable("VolunteerEmailApprovals", t =>
+                        t.HasCheckConstraint("CK_VolunteerEmailApprovals_Disposition",
+                            "[Disposition] IN ('OUTSTANDING', 'CLAIMED', 'REVOKED')"));
+                });
+
+            modelBuilder.Entity("ReFrog.Server.Features.Authentication.Persistence.VolunteerEmailApprovalAttempt", b =>
+                {
+                    b.Property<Guid>("ActorAccountId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("AttemptId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("AccountId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("ApprovalId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("Email").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
+                    b.Property<Guid>("EventId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("NormalizedEmail").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
+                    b.Property<string>("Outcome").IsRequired().HasMaxLength(32).HasColumnType("nvarchar(32)");
+                    b.Property<DateTimeOffset>("RecordedAt").HasColumnType("datetimeoffset");
+                    b.HasKey("ActorAccountId", "AttemptId");
+                    b.HasIndex("AccountId");
+                    b.HasIndex("ApprovalId");
+                    b.ToTable("VolunteerEmailApprovalAttempts", t =>
+                        t.HasCheckConstraint("CK_VolunteerEmailApprovalAttempts_Outcome",
+                            "[Outcome] IN ('GRANTED', 'AWAITING_VERIFIED_SIGN_IN', 'EXISTING')"));
+                });
+
             modelBuilder.Entity("ReFrog.Server.Features.Authentication.Persistence.RecoveryRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -587,6 +640,22 @@ namespace ReFrog.Server.Features.Authentication.Persistence.Migrations
                         .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+            modelBuilder.Entity("ReFrog.Server.Features.Authentication.Persistence.VolunteerEmailApproval", b =>
+                {
+                    b.HasOne("ReFrog.Server.Features.Authentication.Persistence.AuthAccount", null)
+                        .WithMany().HasForeignKey("AccountId").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("ReFrog.Server.Features.Authentication.Persistence.AuthAccount", null)
+                        .WithMany().HasForeignKey("ApprovingAdministratorId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+            modelBuilder.Entity("ReFrog.Server.Features.Authentication.Persistence.VolunteerEmailApprovalAttempt", b =>
+                {
+                    b.HasOne("ReFrog.Server.Features.Authentication.Persistence.AuthAccount", null)
+                        .WithMany().HasForeignKey("AccountId").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("ReFrog.Server.Features.Authentication.Persistence.AuthAccount", null)
+                        .WithMany().HasForeignKey("ActorAccountId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("ReFrog.Server.Features.Authentication.Persistence.VolunteerEmailApproval", null)
+                        .WithMany().HasForeignKey("ApprovalId").OnDelete(DeleteBehavior.Restrict);
                 });
 #pragma warning restore 612, 618
         }

@@ -1,0 +1,78 @@
+@page "/admin/volunteer-email-approvals"
+@using ReFrog.Contracts.Administration
+@inject HttpClient Http
+
+<PageTitle>Add volunteer | ReFrog</PageTitle>
+
+<header class="page-head">
+    <p class="eyebrow">Administration</p>
+    <h1>Add volunteer by email</h1>
+    <p>Grant event volunteer access using the verified email for a ReFrog sign-in account.</p>
+</header>
+
+@if (form is null || form.Busy && form.Context is null)
+{
+    <LoadingPlaceholder Label="Loading volunteer approval…" Lines="3" Heading="true" Card="true" />
+}
+else if (form.Context is null)
+{
+    <p class="form-alert" role="alert">@(form.Error?.Message ?? "Volunteer approval is unavailable.")</p>
+}
+else
+{
+    <section class="panel" aria-labelledby="approval-heading">
+        <h2 id="approval-heading">@form.Context.EventYear volunteer access</h2>
+
+        @if (form.Message is { } message)
+        {
+            <p class="form-alert" role="status">@message</p>
+        }
+        @if (form.Error is { } error)
+        {
+            <p class="form-alert" role="alert">@error.Message</p>
+        }
+        @if (form.RecoveryAttemptId.HasValue)
+        {
+            <button type="button" class="button button-secondary" disabled="@form.Busy"
+                    @onclick="form.CheckSavedAttemptAsync">Check saved attempt</button>
+        }
+        else if (form.Confirmation is null)
+        {
+            <form @onsubmit="form.ReviewAsync" @onsubmit:preventDefault>
+                <div class="field-group">
+                    <label for="volunteer-email">Verified sign-in email</label>
+                    <input id="volunteer-email" type="email" autocomplete="off" required
+                           disabled="@form.Busy" @bind="form.Email" />
+                    @if (form.FieldError("email") is { } fieldError)
+                    {
+                        <p class="field-error" role="alert">@fieldError</p>
+                    }
+                </div>
+                <button type="submit" class="button button-primary" disabled="@form.Busy">Review approval</button>
+            </form>
+        }
+        else
+        {
+            <div class="confirm" role="group" aria-label="Confirm volunteer email approval">
+                <p>Grant volunteer access for <strong>@form.Confirmation.Email</strong>?</p>
+                <p class="hint">If there is no matching verified account yet, the approval will wait for sign-in.</p>
+                <div class="actions">
+                    <button type="button" class="button button-primary" disabled="@form.Busy"
+                            @onclick="form.ConfirmAsync">Confirm</button>
+                    <button type="button" class="button button-secondary" disabled="@form.Busy"
+                            @onclick="form.Cancel">Cancel</button>
+                </div>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    private VolunteerEmailApprovalForm? form;
+
+    protected override async Task OnInitializedAsync()
+    {
+        form = new VolunteerEmailApprovalForm(Http);
+        await form.LoadAsync();
+    }
+}

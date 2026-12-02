@@ -233,6 +233,8 @@ Successful authentication keeps HTTP `200`. Include an optional `volunteerApprov
 
 A later successful credential sign-in is the retry path. Registration, session refresh, and profile reads do not initiate a claim. The claim matches the verified sign-in email stored at claim time. An already-granted role remains bound to the stable account and original event.
 
+**As built (#182):** `VolunteerEmailApprovalService` owns the normalized-email and approval-key locks, approval disposition, exact-attempt receipts and credential-sign-in claim. The administrator prepares an opaque confirmation before the final POST; it binds the server-observed account generation and retained approval-key revision, including absent keys. Claim takes the INF selector, normalized Identity key, stable account and approval key before VOL's deterministic shift locks. It increments the approval-key revision when an outstanding approval becomes claimed. `SessionService` preserves HTTP `200` and returns the optional claim outcome separately. A grant audit joins the claim transaction through ADM's shared audit contract and retains the approving administrator as actor.
+
 ### UC-AUTH-sign-in and sign-out
 
 ```mermaid

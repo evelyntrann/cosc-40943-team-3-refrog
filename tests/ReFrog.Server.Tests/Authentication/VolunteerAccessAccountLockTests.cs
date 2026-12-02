@@ -83,6 +83,54 @@ public sealed class VolunteerAccessAccountLockTests
         await transaction.CommitAsync(CancellationToken.None);
     }
 
+    [TestMethod]
+    public async Task MissingNormalizedEmailAndApprovalKeyAreLockedUntilTheTransactionEnds()
+    {
+        await using var host = await SqlTestHost.CreateAsync(Now);
+        await using var scope = host.Factory.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var unitOfWork = services.GetRequiredService<SqlUnitOfWork>();
+        var approvals = services.GetRequiredService<VolunteerEmailApprovalStore>();
+        var eventId = Guid.NewGuid();
+        const string normalized = "ABSENT@EXAMPLE.TEST";
+
+        await using var competingConnection = new SqlConnection(host.ConnectionString);
+        await competingConnection.OpenAsync();
+        await using var insertAccount = competingConnection.CreateCommand();
+        insertAccount.CommandText = """
+            SET LOCK_TIMEOUT 1000;
+            INSERT INTO [dbo].[AspNetUsers]
+                ([Id], [Email], [NormalizedEmail], [EmailConfirmed], [PhoneNumberConfirmed],
+                 [TwoFactorEnabled], [LockoutEnabled], [AccessFailedCount])
+            VALUES (@id, @email, @normalized, 1, 0, 0, 1, 0)
+            """;
+        insertAccount.Parameters.AddWithValue("@id", Guid.NewGuid());
+        insertAccount.Parameters.AddWithValue("@email", "absent@example.test");
+        insertAccount.Parameters.AddWithValue("@normalized", normalized);
+        await using var insertKey = competingConnection.CreateCommand();
+        insertKey.CommandText = """
+            SET LOCK_TIMEOUT 1000;
+            INSERT INTO [dbo].[VolunteerEmailApprovalKeys] ([EventId], [NormalizedEmail], [Revision])
+            VALUES (@eventId, @normalized, 0)
+            """;
+        insertKey.Parameters.AddWithValue("@eventId", eventId);
+        insertKey.Parameters.AddWithValue("@normalized", normalized);
+
+        await using (var transaction = await unitOfWork.BeginAsync(CancellationToken.None))
+        {
+            Assert.IsEmpty(await approvals.LockIdentityAsync(normalized, CancellationToken.None));
+            Assert.IsNull(await approvals.LockKeyAsync(eventId, normalized, CancellationToken.None));
+            Assert.AreEqual(1222,
+                (await Assert.ThrowsExactlyAsync<SqlException>(() => insertAccount.ExecuteNonQueryAsync())).Number);
+            Assert.AreEqual(1222,
+                (await Assert.ThrowsExactlyAsync<SqlException>(() => insertKey.ExecuteNonQueryAsync())).Number);
+            await transaction.CommitAsync(CancellationToken.None);
+        }
+
+        Assert.AreEqual(1, await insertAccount.ExecuteNonQueryAsync());
+        Assert.AreEqual(1, await insertKey.ExecuteNonQueryAsync());
+    }
+
     private static async Task<Guid> SeedAccountAsync(SqlTestHost host)
     {
         var id = Guid.NewGuid();

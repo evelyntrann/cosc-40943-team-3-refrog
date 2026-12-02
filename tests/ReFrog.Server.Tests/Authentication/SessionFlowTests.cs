@@ -32,6 +32,8 @@ public sealed class SessionFlowTests
         var body = await response.Content.ReadFromJsonAsync<ApiResponse<SignInResponse>>();
         Assert.AreEqual("/account", body?.Data?.Destination);
         Assert.IsFalse(body?.Data?.IsAdministrator);
+        Assert.DoesNotContain("volunteerApprovalClaim", await response.Content.ReadAsStringAsync(),
+            StringComparison.Ordinal);
         Assert.AreEqual(fixture.Clock.GetUtcNow().AddDays(30), CookieExpiry(response));
         var cookie = SessionCookie(response);
         StringAssert.Contains(cookie, "secure", StringComparison.OrdinalIgnoreCase);

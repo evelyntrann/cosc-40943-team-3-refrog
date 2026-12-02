@@ -21,6 +21,7 @@ else if (session is not null)
             <p><a href="/admin/dashboard">Event dashboard</a></p>
             <p><a href="/admin/shifts">Manage volunteer shifts</a></p>
             <p><a href="/admin/volunteer-requests">Review volunteer requests</a></p>
+            <p><a href="/admin/volunteer-email-approvals">Add volunteer by email</a></p>
         }
         <button type="button" disabled="@busy" @onclick="SignOutAsync">@(busy ? "Signing out…" : "Sign out")</button>
     </section>
