@@ -22,6 +22,33 @@ namespace ReFrog.Server.Features.Authentication.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("ReFrog.Server.Features.Authentication.Persistence.VolunteerEventAccess", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Generation")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("GrantedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("AccountId", "EventId", "Generation");
+
+                    b.ToTable("VolunteerEventAccesses", t =>
+                        {
+                            t.HasCheckConstraint("CK_VolunteerEventAccesses_Generation", "[Generation] >= 0");
+                            t.HasCheckConstraint("CK_VolunteerEventAccesses_Revocation",
+                                "[RevokedAt] IS NULL OR ([GrantedAt] IS NOT NULL AND [RevokedAt] >= [GrantedAt])");
+                        });
+                });
+
             modelBuilder.Entity("ReFrog.Server.Features.Authentication.Persistence.RecoveryRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -552,6 +579,14 @@ namespace ReFrog.Server.Features.Authentication.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Account");
+                });
+            modelBuilder.Entity("ReFrog.Server.Features.Authentication.Persistence.VolunteerEventAccess", b =>
+                {
+                    b.HasOne("ReFrog.Server.Features.Authentication.Persistence.AuthAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

@@ -123,8 +123,8 @@ public sealed class AffiliationFlowTests
     public async Task ActiveVolunteerIsEligibleAndEmailVerificationIsReportedSeparately()
     {
         await using var fixture = await AffiliationFixture.CreateAsync();
-        await fixture.CreateAccountAsync("volunteer@example.org", VolunteerAuthorization.VolunteerRole);
-        var both = await fixture.CreateAccountAsync("both@example.org", VolunteerAuthorization.VolunteerRole);
+        await fixture.CreateVolunteerAsync("volunteer@example.org");
+        var both = await fixture.CreateVolunteerAsync("both@example.org");
         await SeedVerificationAsync(fixture, both, "BOTH@TCU.EDU");
 
         using var roleOnly = await fixture.SignedInClientAsync("volunteer@example.org");
@@ -483,20 +483,19 @@ public sealed class AffiliationFlowTests
     public async Task ShoppingCheckFollowsStepTwoOrder()
     {
         await using var fixture = await AffiliationFixture.CreateAsync();
-        var restricted = await fixture.CreateAccountAsync("restricted@example.org",
-            VolunteerAuthorization.VolunteerRole, VolunteerAuthorization.VolunteerRestrictedRole);
+        var restricted = await fixture.CreateVolunteerAsync("restricted@example.org", VolunteerAuthorization.VolunteerRestrictedRole);
         await SeedVerificationAsync(fixture, restricted, "R@TCU.EDU");
-        var volunteer = await fixture.CreateAccountAsync("volunteer@example.org", VolunteerAuthorization.VolunteerRole);
+        var volunteer = await fixture.CreateVolunteerAsync("volunteer@example.org");
         var tcu = await fixture.CreateAccountAsync("tcu@example.org");
         await SeedVerificationAsync(fixture, tcu, "T@TCU.EDU");
         var neither = await fixture.CreateAccountAsync("neither@example.org");
-        var removed = await fixture.CreateAccountAsync("removed@example.org", VolunteerAuthorization.VolunteerRole);
+        var removed = await fixture.CreateVolunteerAsync("removed@example.org");
         await SeedVerificationAsync(fixture, removed, "X@TCU.EDU");
-        await fixture.WithServicesAsync(async services =>
+        await fixture.WithAuthAsync(async db =>
         {
-            var users = services.GetRequiredService<UserManager<AuthAccount>>();
-            return await users.RemoveFromRoleAsync((await users.FindByIdAsync(removed.ToString()))!,
-                VolunteerAuthorization.VolunteerRole);
+            var grant = await db.VolunteerEventAccesses.SingleAsync(row => row.AccountId == removed);
+            grant.RevokedAt = AffiliationFixture.Now;
+            return await db.SaveChangesAsync();
         });
 
         Assert.AreEqual(new ShoppingEligibility(ShoppingEligibilityKind.Restricted), await ShoppingCheckAsync(fixture, restricted));
@@ -516,7 +515,7 @@ public sealed class AffiliationFlowTests
     public async Task RestrictionMidSessionTakesEffectOnTheNextCheck()
     {
         await using var fixture = await AffiliationFixture.CreateAsync();
-        var account = await fixture.CreateAccountAsync("volunteer@example.org", VolunteerAuthorization.VolunteerRole);
+        var account = await fixture.CreateVolunteerAsync("volunteer@example.org");
         using var client = await fixture.SignedInClientAsync("volunteer@example.org");
         Assert.IsTrue((await EligibilityAsync(client)).Eligible);
 

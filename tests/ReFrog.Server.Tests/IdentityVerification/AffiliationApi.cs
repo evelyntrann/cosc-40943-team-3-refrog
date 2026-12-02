@@ -94,6 +94,15 @@ internal static class AffiliationApi
 
         public Task<VolunteerAccessState> CurrentVolunteerAccessAsync(CancellationToken cancellationToken) =>
             access.CurrentStateAsync(account, cancellationToken);
+
+        public Task<EventVolunteerAccess> GetVolunteerAccessAsync(Guid eventId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<EventVolunteerAccess> GetVolunteerAccessForUpdateAsync(
+            Guid eventId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<VolunteerAccessEndEvidence?> GetVolunteerAccessEndForUpdateAsync(
+            Guid eventId, long generation, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }
 
