@@ -23,6 +23,10 @@ internal sealed class VolunteerAccessRequestReviewService(
         Guid requestId, CancellationToken cancellationToken) =>
         Project(await store.LockByIdAsync(requestId, cancellationToken));
 
+    internal async Task LockGenerationAsync(
+        Guid accountId, Guid eventId, long generation, CancellationToken cancellationToken) =>
+        _ = await store.LockRequestAsync(accountId, eventId, generation, cancellationToken);
+
     public async Task<VolunteerAccessRequestRecord> SaveDecisionAsync(
         Guid requestId, string status, CancellationToken cancellationToken)
     {

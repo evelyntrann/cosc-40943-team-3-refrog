@@ -71,6 +71,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IEventVolunteerAccessProvider>(provider => provider.GetRequiredService<EfVolunteerAccessStateProvider>());
         services.AddScoped<IEventVolunteerAccessWriter>(provider => provider.GetRequiredService<EfVolunteerAccessStateProvider>());
         services.AddScoped<VolunteerEmailApprovalStore>();
+        services.AddScoped<VolunteerRemovalAccessStore>();
         services.AddScoped<VolunteerEmailApprovalService>();
         services.AddScoped<ICurrentUser, CurrentUser>();
         services.AddScoped<AffiliationService>();
@@ -99,6 +100,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ShiftAdminService>();
         services.AddScoped<DashboardService>();
         services.AddScoped<VolunteerRequestReviewService>();
+        services.AddScoped<VolunteerRemovalReceiptStore>();
+        services.AddScoped<VolunteerRemovalService>();
         services.AddDbContext<VolDbContext>((provider, options) =>
             VolDbContext.Configure(options, provider.GetRequiredService<SqlUnitOfWork>().Connection));
         services.AddScoped<IVolStore, EfVolStore>();
