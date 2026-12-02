@@ -59,6 +59,18 @@ public sealed class AdmDbContext(DbContextOptions<AdmDbContext> options) : DbCon
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
         modelBuilder.HasDefaultSchema(Schema);
+        modelBuilder.Entity<VolunteerRemovalReceipt>(entity =>
+        {
+            entity.ToTable("VolunteerRemovalReceipts");
+            entity.HasKey(row => new { row.ActorId, row.AttemptId });
+            entity.HasIndex(row => new { row.EventId, row.TargetId });
+            entity.Property(row => row.TargetKind).HasMaxLength(32);
+            entity.Property(row => row.Choice).HasMaxLength(32);
+            entity.Property(row => row.Outcome).HasMaxLength(32);
+            entity.Property(row => row.ConfirmationHash).HasMaxLength(64);
+            entity.Property(row => row.BeforeState).HasMaxLength(64);
+            entity.Property(row => row.AfterState).HasMaxLength(64);
+        });
         modelBuilder.Entity<Shift>(entity =>
         {
             entity.ToTable("Shifts", table =>

@@ -25,6 +25,34 @@ public sealed class VolunteerSignUpAccessLockTests
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
+    public async Task ReleaseFutureHoldsUsesTheCallersTransaction(bool commit)
+    {
+        await using var fixture = await AdminShiftFixture.CreateAsync();
+        var account = await SeedAccountAsync(fixture);
+        var shift = await fixture.SeedShiftAsync(requiredCount: 1);
+        await fixture.SeedAssignmentAsync(shift.Id, account, AssignmentStatus.Active);
+
+        await using (var scope = fixture.Host.Factory.Services.CreateAsyncScope())
+        {
+            var services = scope.ServiceProvider;
+            var unit = services.GetRequiredService<SqlUnitOfWork>();
+            await using var tx = await unit.BeginAsync(CancellationToken.None);
+            await LockAccountAsync(services, fixture, account);
+            await services.GetRequiredService<AssignmentService>()
+                .ReleaseFutureHoldsAsync(account, fixture.EventId, CancellationToken.None);
+            if (commit)
+            {
+                await tx.CommitAsync(CancellationToken.None);
+            }
+        }
+
+        Assert.AreEqual(commit ? AssignmentStatus.Cancelled : AssignmentStatus.Active,
+            (await fixture.AssignmentsAsync(shift.Id)).Single().Status);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task RemovalFirstMakesSignUpSeeTheCommittedAccess(bool restrict)
     {
         var watch = new AccountLockWatch();

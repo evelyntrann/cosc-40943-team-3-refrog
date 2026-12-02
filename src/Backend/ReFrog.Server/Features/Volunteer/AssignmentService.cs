@@ -255,6 +255,32 @@ public sealed class AssignmentService(
         }
     }
 
+    /// <summary>Releases future holds for the event under the caller's account lock and transaction.</summary>
+    public async Task ReleaseFutureHoldsAsync(
+        Guid accountId, Guid eventId, CancellationToken cancellationToken)
+    {
+        await unitOfWork.EnlistAsync(volDb, cancellationToken);
+        var held = await volStore.ListHeldAssignmentsForVolunteerAsync(accountId, cancellationToken);
+        var shifts = await shiftService.FindByIdsAsync(held.Select(row => row.ShiftId).ToArray(), cancellationToken);
+        foreach (var shift in shifts.Where(shift => shift.EventId == eventId).OrderBy(shift => shift.ShiftId))
+        {
+            var locked = await shiftService.LockForAssignmentAsync(shift.ShiftId, cancellationToken);
+            var now = timeProvider.GetUtcNow();
+            if (locked?.EventId != eventId || locked.StartsAt <= now)
+            {
+                continue;
+            }
+
+            var assignment = await volStore.FindByShiftAndVolunteerAsync(shift.ShiftId, accountId, cancellationToken);
+            if (assignment?.Status is AssignmentStatus.Active or AssignmentStatus.Pending)
+            {
+                assignment.Status = AssignmentStatus.Cancelled;
+                assignment.CancelledAt = now;
+                await volStore.UpdateAssignmentAsync(assignment, cancellationToken);
+            }
+        }
+    }
+
     public async Task<CancelOutcome> CancelAsync(
         Guid volunteerId, Guid shiftId, CancellationToken cancellationToken)
     {

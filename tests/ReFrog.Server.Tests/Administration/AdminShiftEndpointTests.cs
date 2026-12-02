@@ -15,6 +15,7 @@ using ReFrog.Server.Features.Authentication;
 using ReFrog.Server.Features.Authentication.Persistence;
 using ReFrog.Server.Features.Info;
 using ReFrog.Server.Features.Info.Persistence;
+using ReFrog.Server.Features.Volunteer;
 
 namespace ReFrog.Server.Tests.Administration;
 
@@ -80,6 +81,29 @@ public sealed class AdminShiftEndpointTests
         Assert.AreEqual(new LocationHours(DayOfWeek.Monday, new TimeOnly(14, 0), new TimeOnly(20, 0)), commons.OperatingHours[0]);
         Assert.IsNull(options.Locations.Single(x => x.LocationId == fixture.Village).DefaultRequiredCount);
         Assert.AreEqual(DonationLocationStatus.Closed, options.Locations.Single(x => x.LocationId == fixture.ClosedPod).Status);
+    }
+
+    [TestMethod]
+    public async Task ExistingAdministratorSessionLosesAccessWhenAccountIsRestricted()
+    {
+        await using var fixture = await AdminShiftFixture.CreateAsync();
+        var adminId = await fixture.CreateAccountAsync(Admin, isAdministrator: true);
+        await fixture.CreateAccountAsync(Volunteer, isAdministrator: false,
+            role: VolunteerAuthorization.VolunteerRestrictedRole);
+        using var session = await fixture.SignedInClientAsync(Admin);
+        using var before = await session.GetAsync(new Uri("/api/v1/admin/shift-options", UriKind.Relative));
+        Assert.AreEqual(HttpStatusCode.OK, before.StatusCode);
+
+        await using var scope = fixture.Host.Factory.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AuthAccount>>();
+        var account = await users.FindByIdAsync(adminId.ToString());
+        Assert.IsNotNull(account);
+        Assert.IsTrue((await users.AddToRoleAsync(account, VolunteerAuthorization.VolunteerRestrictedRole)).Succeeded);
+
+        using var after = await session.GetAsync(new Uri("/api/v1/admin/shift-options", UriKind.Relative));
+        Assert.AreEqual(HttpStatusCode.Forbidden, after.StatusCode);
+        Assert.AreEqual("ADMINISTRATOR_REQUIRED",
+            (await after.Content.ReadFromJsonAsync<ApiResponse<object>>())?.Error?.Code);
     }
 
     [TestMethod]

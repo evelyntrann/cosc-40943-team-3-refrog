@@ -1,0 +1,111 @@
+@page "/admin/volunteer-access-removals"
+@using ReFrog.Contracts.Administration
+@inject HttpClient Http
+
+<PageTitle>Remove volunteer access | ReFrog</PageTitle>
+
+<header class="page-head">
+    <h1>Remove volunteer access</h1>
+</header>
+
+@if (form is null)
+{
+    <LoadingPlaceholder Label="Loading removal targets…" Lines="3" Heading="true" Card="true" />
+}
+else
+{
+    @if (form.Error is { } error)
+    {
+        <p class="form-alert" role="alert">@error</p>
+    }
+    @if (form.Message is { } message)
+    {
+        <p class="form-alert" role="status">@message</p>
+    }
+    @if (form.Context is { } preview)
+    {
+        <section class="panel" aria-labelledby="removal-confirmation">
+            <h2 id="removal-confirmation">@preview.Label</h2>
+            <p>@StateLabel(preview)</p>
+            @if (form.Uncertain)
+            {
+                <button type="button" class="button button-primary" disabled="@form.Busy"
+                        @onclick="form.RecoverAsync">Check saved attempt</button>
+                <button type="button" class="button button-secondary" disabled="@form.Busy"
+                        @onclick="form.ConfirmAsync">Retry original attempt</button>
+            }
+            else
+            {
+                <fieldset disabled="@(form.Busy || form.Attempt is not null)">
+                    <legend>Removal action</legend>
+                    <InputRadioGroup TValue="string" @bind-Value="form.Choice">
+                        @foreach (var choice in preview.AllowedChoices)
+                        {
+                            <label class="field-group">
+                                <InputRadio TValue="string" Value="@choice" /> @ChoiceLabel(choice)
+                            </label>
+                        }
+                    </InputRadioGroup>
+                </fieldset>
+                <button type="button" class="button button-primary" disabled="@(form.Busy || form.Choice is null)"
+                        @onclick="form.ConfirmAsync">Confirm removal</button>
+                <button type="button" class="button button-secondary" disabled="@form.Busy"
+                        @onclick="form.Cancel">Cancel</button>
+            }
+        </section>
+    }
+    else
+    {
+        <section class="panel" aria-labelledby="removal-targets">
+            <h2 id="removal-targets">Select an account or email approval</h2>
+            @if (form.Targets is { Count: 0 })
+            {
+                <p>No volunteer access targets are available.</p>
+            }
+            else if (form.Targets is { } targets)
+            {
+                <ul>
+                    @foreach (var target in targets)
+                    {
+                        <li>
+                            <button type="button" class="button button-secondary" disabled="@form.Busy"
+                                    @onclick="() => form.SelectAsync(target)">
+                                @target.Label (@(target.TargetKind == VolunteerAccessRemovalApi.Account ? "account" : "email approval"))
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+            <button type="button" class="button button-secondary" disabled="@form.Busy"
+                    @onclick="form.LoadAsync">Refresh targets</button>
+        </section>
+    }
+}
+
+@code {
+    private VolunteerRemovalForm? form;
+
+    protected override async Task OnInitializedAsync()
+    {
+        form = new VolunteerRemovalForm(Http);
+        await form.LoadAsync();
+    }
+
+    private static string ChoiceLabel(string choice) => choice switch
+    {
+        VolunteerAccessRemovalApi.RemoveRole => "Remove role",
+        VolunteerAccessRemovalApi.RemoveRoleAndRestrict => "Remove role and restrict account",
+        _ => "Revoke email approval",
+    };
+
+    private static string StateLabel(VolunteerRemovalContext context)
+    {
+        var state = context.State switch
+        {
+            "ROLE_ACTIVE" => "Volunteer role granted.",
+            VolunteerAccessRemovalApi.Removed => "Volunteer role previously removed.",
+            _ => "Email approval awaiting verified sign-in.",
+        };
+        return context.Restricted == true ? state + " The account is restricted." : state;
+    }
+}

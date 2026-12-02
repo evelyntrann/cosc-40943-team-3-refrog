@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using ReFrog.Contracts.Api;
 using ReFrog.Server.Features.Authentication;
 using ReFrog.Server.Features.Authentication.Persistence;
+using ReFrog.Server.Features.Volunteer;
 
 namespace ReFrog.Server.Features.Administration;
 
@@ -40,7 +41,8 @@ public sealed class AdminAuthorization(UserManager<AuthAccount> accounts, ILogge
                 return Refuse(401, "AUTHENTICATION_REQUIRED", "Sign in to continue.");
             }
 
-            if (!await accounts.IsInRoleAsync(account, SessionService.AdministratorRole))
+            if (await accounts.IsInRoleAsync(account, VolunteerAuthorization.VolunteerRestrictedRole) ||
+                !await accounts.IsInRoleAsync(account, SessionService.AdministratorRole))
             {
                 return Refuse(403, "ADMINISTRATOR_REQUIRED", "Only ReFrog administrators can do this.");
             }
