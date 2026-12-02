@@ -2,6 +2,8 @@
 @using ReFrog.Contracts.Administration
 @using ReFrog.Contracts.Api
 @inject HttpClient Http
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
 <PageTitle>Event dashboard | ReFrog</PageTitle>
 
@@ -174,6 +176,7 @@ else if (view.Summary is { } summary)
     <ul class="locations">
         @foreach (var location in summary.Locations)
         {
+            var headingId = "insights-" + location.LocationId.ToString("N") + "-title";
             <li class="@(location.HasUnfilledShifts ? "unfilled" : null)">
                 <div class="location-head">
                     <h2>@location.Name @(location.Status == "CLOSED" ? "(closed)" : "")</h2>
@@ -201,28 +204,74 @@ else if (view.Summary is { } summary)
                             <span class="bar-approved" style="width: @Percent(location.Coverage.ActiveCount, location.Coverage.RequiredCount)%"></span>
                             <span class="bar-pending" style="width: @Percent(location.Coverage.PendingCount, location.Coverage.RequiredCount)%"></span>
                         </span>
-                        <p class="coverage-text">@DashboardView.Describe(location.Coverage).</p>
+                        <p class="coverage-summary">@location.Coverage.HeldCount of @location.Coverage.RequiredCount signed up · @location.Coverage.OpenCount open</p>
                     </div>
-                    <ul class="shifts">
-                        @foreach (var shift in location.Shifts)
-                        {
-                            <li class="@(shift.Unfilled ? "shift-unfilled" : null)">
-                                <span class="shift-top">
-                                    <span class="when">@DashboardView.When(shift)</span>
-                                    @if (shift.Unfilled)
-                                    {
-                                        <span class="flag">Unfilled</span>
-                                    }
-                                </span>
-                                <span class="bar bar-small" aria-hidden="true">
-                                    <span class="bar-approved" style="width: @Percent(shift.Coverage.ActiveCount, shift.Coverage.RequiredCount)%"></span>
-                                    <span class="bar-pending" style="width: @Percent(shift.Coverage.PendingCount, shift.Coverage.RequiredCount)%"></span>
-                                </span>
-                                <span class="shift-text">@DashboardView.Describe(shift.Coverage)</span>
-                            </li>
-                        }
-                    </ul>
                 }
+                <button type="button" class="insights-button" @onclick="() => OpenInsightsAsync(location.LocationId)">
+                    View insights<span class="visually-hidden"> for @location.Name</span>
+                </button>
+
+                @* The location's detail, in a native dialog the page opens as a modal (js/dashboard-dialog.js). While
+                   closed it stays in the page, hidden, so nothing in it is lost or recomputed. *@
+                <dialog class="insights-dialog" aria-labelledby="@headingId" @ref="dialogs[location.LocationId]">
+                    <div class="dialog-head">
+                        <h2 id="@headingId">@location.Name @(location.Status == "CLOSED" ? "(closed)" : "")</h2>
+                        <form method="dialog">
+                            <button type="submit" class="dialog-close" aria-label="Close">×</button>
+                        </form>
+                    </div>
+                    @if (location.HasUnfilledShifts)
+                    {
+                        <p class="flag dialog-tag">Unfilled shifts</p>
+                    }
+                    else if (location.Shifts.Count > 0)
+                    {
+                        <p class="covered dialog-tag">Covered</p>
+                    }
+                    @if (location.Shifts.Count == 0)
+                    {
+                        <p class="hint">No shifts have been created for this location yet.</p>
+                    }
+                    else
+                    {
+                        <dl class="dialog-stats">
+                            <div><dt>Shifts</dt><dd>@location.Shifts.Count</dd></div>
+                            <div><dt>Approved</dt><dd>@location.Coverage.ActiveCount</dd></div>
+                            <div><dt>Awaiting approval</dt><dd>@location.Coverage.PendingCount</dd></div>
+                            <div><dt>Open</dt><dd>@location.Coverage.OpenCount</dd></div>
+                        </dl>
+                        <div class="coverage">
+                            <span class="bar" aria-hidden="true">
+                                <span class="bar-approved" style="width: @Percent(location.Coverage.ActiveCount, location.Coverage.RequiredCount)%"></span>
+                                <span class="bar-pending" style="width: @Percent(location.Coverage.PendingCount, location.Coverage.RequiredCount)%"></span>
+                            </span>
+                            <p class="coverage-text">@DashboardView.Describe(location.Coverage).</p>
+                        </div>
+                        <h3 class="dialog-subhead">Shifts</h3>
+                        <ul class="shifts">
+                            @foreach (var shift in location.Shifts)
+                            {
+                                <li class="@(shift.Unfilled ? "shift-unfilled" : null)">
+                                    <span class="shift-top">
+                                        <span class="when">@DashboardView.When(shift)</span>
+                                        @if (shift.Unfilled)
+                                        {
+                                            <span class="flag">Unfilled</span>
+                                        }
+                                    </span>
+                                    <span class="bar bar-small" aria-hidden="true">
+                                        <span class="bar-approved" style="width: @Percent(shift.Coverage.ActiveCount, shift.Coverage.RequiredCount)%"></span>
+                                        <span class="bar-pending" style="width: @Percent(shift.Coverage.PendingCount, shift.Coverage.RequiredCount)%"></span>
+                                    </span>
+                                    <span class="shift-text">@DashboardView.Describe(shift.Coverage)</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    <form method="dialog" class="dialog-actions">
+                        <button type="submit" class="button button-primary">Close</button>
+                    </form>
+                </dialog>
             </li>
         }
     </ul>
@@ -230,11 +279,32 @@ else if (view.Summary is { } summary)
 
 @code {
     private DashboardView view = default!;
+    private readonly Dictionary<Guid, ElementReference> dialogs = [];
+    private IJSObjectReference? dialogModule;
 
     protected override async Task OnInitializedAsync()
     {
         view = new DashboardView(Http);
         await view.LoadAsync();
+    }
+
+    private async Task OpenInsightsAsync(Guid locationId)
+    {
+        if (!dialogs.TryGetValue(locationId, out var dialog))
+        {
+            return;
+        }
+
+        dialogModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/dashboard-dialog.js");
+        await dialogModule.InvokeVoidAsync("showModal", dialog);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (dialogModule is not null)
+        {
+            await dialogModule.DisposeAsync();
+        }
     }
 
     private static int UnfilledShifts(DashboardResponse summary) =>

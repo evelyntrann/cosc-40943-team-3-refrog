@@ -205,7 +205,8 @@ public sealed class AdminDashboardPageTests
 
         cut.WaitForAssertion(() => Assert.HasCount(2, Locations(cut)));
         Assert.IsEmpty(cut.FindAll("[role=alert]"));
-        Assert.IsEmpty(cut.FindAll("button"));
+        // #186: the recovered page has View insights buttons, so this checks the retry itself is gone.
+        Assert.IsFalse(cut.FindAll("button").Any(x => x.TextContent.Trim() == "Try again"), "The retry is gone once the data loads.");
         Assert.AreEqual(2, server.Requests);
     }
 
@@ -282,7 +283,6 @@ public sealed class AdminDashboardPageTests
 
         Assert.IsEmpty(cut.FindAll(".facts"), "no key facts section");
         Assert.IsEmpty(cut.FindAll(".hours-table"), "no hours section; the tile keeps the total");
-        Assert.IsEmpty(cut.FindAll("button"), "the insights add no controls");
     }
 
     [TestMethod]
@@ -296,6 +296,35 @@ public sealed class AdminDashboardPageTests
         Assert.IsTrue(cut.Find(".attention-card").ClassList.Contains("attention-clear"));
         StringAssert.Contains(cut.Find(".all-clear").TextContent, "No unfilled shifts");
         Assert.IsEmpty(cut.FindAll("ol.attention"));
+    }
+
+    // Issue #186: each card keeps the summary; its shifts live in a native dialog the View insights button opens.
+    [TestMethod]
+    public void EachLocationOpensItsInsightsInADialog()
+    {
+        using var context = new BunitContext();
+        var module = context.JSInterop.SetupModule("./js/dashboard-dialog.js");
+        module.SetupVoid("showModal", _ => true);
+        var cut = Render(context, new ScriptedServer().Reply(HttpStatusCode.OK, ApiResponse.Success(Coverage)));
+
+        cut.WaitForAssertion(() => Assert.HasCount(2, Locations(cut)));
+        var commons = Location(cut, "Commons");
+        var button = commons.QuerySelector("button.insights-button")!;
+        Assert.AreEqual("View insights for Commons", Squash(button.TextContent), "the button names its location for screen readers");
+        Assert.AreEqual("4 of 5 signed up · 1 open", Squash(commons.QuerySelector(".coverage-summary")!.TextContent));
+
+        var dialog = commons.QuerySelector("dialog.insights-dialog")!;
+        Assert.IsFalse(dialog.HasAttribute("open"), "closed until asked");
+        Assert.AreEqual(dialog.QuerySelector("h2")!.Id, dialog.GetAttribute("aria-labelledby"));
+        Assert.HasCount(2, dialog.QuerySelectorAll("ul.shifts > li"), "the shifts are in the dialog");
+        Assert.AreEqual("Shifts 2, Approved 2, Awaiting approval 2, Open 1", string.Join(", ", dialog.QuerySelectorAll(".dialog-stats > div")
+            .Select(x => x.QuerySelector("dt")!.TextContent + " " + x.QuerySelector("dd")!.TextContent)));
+        Assert.HasCount(2, dialog.QuerySelectorAll("form[method=dialog] button"), "the × and Close both close it without script");
+
+        button.Click();
+
+        var call = module.VerifyInvoke("showModal");
+        Assert.HasCount(1, call.Arguments);
     }
 
     private static string Squash(string text) =>
